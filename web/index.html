@@ -416,7 +416,11 @@ tab('Lights',grid(...[['Navigation','TOGGLE_NAV_LIGHTS','lNav'],['Beacon','TOGGL
 
 { const i=el('input','find');i.id='find';i.type='search';i.placeholder='Search, such as fuel pump';i.setAttribute('aria-label','Search cockpit controls');i.oninput=()=>{more=60;drawCtls()};
   const n=el('p'),l=el('div','cols');n.id='cn';l.id='ctls';const m=key('Show more',{do:()=>{more+=120;drawCtls()}});m.id='more';m.style.marginTop='14px';
-  tab('Cockpit',i,n,l,m);
+  // A text file of every control's real name, for building a panel for this aircraft.
+  const sv=key('Save control list',{do:()=>{if(!ctls.length)return toast('No cockpit controls to save yet.');
+    const t=['Aircraft: '+title,'Profile: '+P.name,'Type: '+pkey,'Controls: '+ctls.length,'',...ctls.map(c=>c.n+' = '+(V[c.h]??'?'))].join('\r\n');
+    const a=el('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='controls '+(title||'aircraft').replace(/[^\w.-]+/g,' ').trim()+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}});sv.style.marginTop='14px';
+  tab('Cockpit',i,n,l,m,sv);
 }
 
 { const f=el('form','raw');f.innerHTML='<input id="c-n" placeholder="Command, such as FLAPS_2" aria-label="Command name" autocapitalize="characters" autocomplete="off" spellcheck="false"><input id="c-v" type="number" step="1" placeholder="Value" aria-label="Value"><button class="k">Send</button><button class="k" type="button" id="c-s">Save as button</button>';
