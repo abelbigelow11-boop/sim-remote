@@ -4,7 +4,7 @@ Control Microsoft Flight Simulator 2024 or 2020 from a web page on your PC, phon
 
 ## Get it
 
-1. Download `SimRemote.exe` from the **Releases** section of this page.
+1. [Download SimRemote.exe](https://github.com/abelbigelow11-boop/sim-remote/releases/latest/download/SimRemote.exe).
 2. Run it. Windows may say it doesn't recognize the app, because it isn't code-signed: choose **More info**, then **Run anyway**.
 3. If Windows Firewall asks, allow **private networks**. Phones and tablets need this.
 4. Start Flight Simulator and load into a flight. The page connects by itself.
@@ -12,6 +12,12 @@ Control Microsoft Flight Simulator 2024 or 2020 from a web page on your PC, phon
 To use a phone or tablet, open the **Phone & settings** tab on the PC and scan the code.
 
 Nothing needs installing in the simulator. Keep the Sim Remote window open while you fly.
+
+## The web site
+
+The controls are also at <https://abelbigelow11-boop.github.io/sim-remote/>. On the PC with the simulator, run Sim Remote, open the site and choose **Connect on this PC**. On a phone, the site sends you to the PC's own address, because browsers don't let a secure site talk directly to a PC on your Wi-Fi.
+
+GitHub Pages must publish from **main** and **/ (root)**. If you fork this, change `siteOrigin` in `main.go` to your own site.
 
 ## What it controls
 

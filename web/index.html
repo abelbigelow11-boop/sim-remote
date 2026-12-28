@@ -101,6 +101,15 @@ label.opt{display:flex;gap:10px;align-items:center;min-height:44px}label.opt inp
 select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--key);border:1px solid var(--edge);border-radius:7px;padding:8px 12px;color:var(--ink);font:inherit;display:block}
 #pname{font-size:clamp(24px,6vw,34px);line-height:1.05;margin:0 0 4px;font-weight:600}
 .specs{display:flex;flex-wrap:wrap;gap:8px 26px;margin:12px 0}.specs div{font-size:14px;color:var(--soft)}.specs b{display:block;font-size:22px;color:var(--ink);font-weight:400}
+#home{position:fixed;inset:0;z-index:7;overflow-y:auto;background:var(--panel)}
+#home>div{max-width:920px;margin:auto;padding:clamp(28px,6vw,64px) 16px 40px}
+#home h1{font-size:clamp(32px,6vw,50px);line-height:1.05;margin:0 0 12px}
+#home .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-top:26px}
+#home section{background:var(--deep);border-radius:12px;padding:20px}
+#home a{color:var(--set)}#home .go{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;background:var(--on);color:#10201a;border:0;border-radius:8px;font-weight:600;text-decoration:none;margin-top:14px;padding:8px}
+#home .go.alt{background:var(--key);color:var(--ink);border:1px solid var(--edge)}
+#home label{display:block;font-size:14px;color:var(--soft);margin-top:12px}
+#home input{width:100%;min-height:50px;font-size:20px;background:var(--key);border:1px solid var(--edge);border-radius:7px;color:var(--set);padding:8px 12px}
 </style>
 </head>
 <body>
@@ -111,6 +120,21 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
 </header>
 <main id="main"></main>
 <div id="toast" role="status" hidden></div>
+<div id="home" hidden><div>
+  <h1>Control Flight Simulator from here</h1>
+  <p>The controls on this page work through Sim Remote, a small app that runs on the Windows PC with Microsoft Flight Simulator.</p>
+  <div class="two">
+    <section><h2>On the PC with the simulator</h2>
+      <p>Download Sim Remote, run it, then connect. If your browser asks to reach apps or devices on your network, choose Allow.</p>
+      <a class="go alt" id="dl" href="#">Download Sim Remote</a>
+      <button class="go" id="here" type="button">Connect on this PC</button>
+      <p id="hmsg" role="status"></p></section>
+    <section><h2>On a phone or tablet</h2>
+      <p>Use the same Wi-Fi as the PC. Scan the code in the PC’s Phone &amp; settings tab, or type what the Sim Remote window shows.</p>
+      <form id="far"><label for="fa">Address</label><input id="fa" placeholder="192.168.1.20:8642" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="fp">PIN</label><input id="fp" inputmode="numeric" maxlength="6" autocomplete="off"><button class="go">Open the controls</button></form></section>
+  </div>
+  <p><a href="../docs/">What it does and how to set it up</a></p>
+</div></div>
 <form id="lock" hidden><h1>Enter the PIN</h1><p id="lockmsg">It is shown in the Sim Remote window on your PC.</p><input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN"><button class="k">Connect</button></form>
 <script src="profiles.js"></script>
 <script>{
@@ -129,17 +153,23 @@ const ev=(n,v=0)=>raw({t:'ev',n,v:Math.round(v)});
 const axis=(n,v)=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:'axis',n,v:Math.round(v*1000)/1000}))};
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000)}
 {const m=location.hash.match(/pin=(\d{6})/);if(m){pin=m[1];store.set('pin',pin);history.replaceState(null,'',location.pathname)}}
-let lastMsg=0,locked=false;
+let lastMsg=0,locked=false,port=8642,tries=0;
+// This same page is also served by the public web site. There it talks to the
+// app on this PC, or sends phones to the PC's own address.
+const hosted=location.protocol==='https:';
 function connect(){
-  const sock=ws=new WebSocket(`ws://${location.host}/ws?pin=${encodeURIComponent(pin)}`);
+  const sock=ws=new WebSocket(`ws://${hosted?"localhost:"+port:location.host}/ws?pin=${encodeURIComponent(pin)}`);
   lastMsg=Date.now();
+  sock.onopen=()=>{tries=0;$('#home').hidden=true};
   sock.onmessage=e=>{lastMsg=Date.now();const m=JSON.parse(e.data);
     if(m.t==='data'){D=m.d||{};live=m.on;status(m);pick(m);if(m.c)for(const k in m.c){V[k]=m.c[k];(rows[k]||[]).forEach(f=>f())}for(const f of watch)f()}
     else if(m.t==='cockpit'){ctls=m.list||[];V={};for(const c of ctls)V[c.h]=c.v;drawCtls()}
     else if(m.t==='err')toast(m.msg);
     else if(m.t==='info')showInfo(m);
     else if(m.t==='auth'){locked=true;$('#lock').hidden=false;$('#lockmsg').textContent={needed:'It is shown in the Sim Remote window on your PC.',wrong:'That PIN is not right. Check the Sim Remote window on your PC.',locked:'Too many wrong PINs. Wait a minute, then try again.'}[m.why];$('#pin').focus()}};
-  sock.onclose=()=>{if(ws!==sock)return;D={};live=false;status({off:true});for(const f of watch)f();if(!locked)setTimeout(connect,1500)};
+  sock.onclose=()=>{if(ws!==sock)return;
+    if(hosted){$('#home').hidden=false;port=8642+(port-8641)%3;if(++tries>=3)$('#hmsg').textContent='Can’t find Sim Remote on this PC. Check that its window is open and is version 1.1.0 or newer, and that this site is allowed to reach your local network. Still trying…'}
+    D={};live=false;status({off:true});for(const f of watch)f();if(!locked)setTimeout(connect,1500)};
 }
 setInterval(()=>{if(ws?.readyState!==1)return;ws.send('{"t":"ping"}');if(Date.now()-lastMsg>5000)ws.close()},1000);
 $('#lock').onsubmit=e=>{e.preventDefault();pin=$('#pin').value.trim();store.set('pin',pin);locked=false;$('#lock').hidden=true;connect()};
@@ -398,7 +428,17 @@ tab('Lights',grid(...[['Navigation','TOGGLE_NAV_LIGHTS','lNav'],['Beacon','TOGGL
     for(const u of m.urls||[]){const p=el('p');p.append('Address ',el('code','',u));c.append(p)}
     const p=el('p');p.append('PIN ',el('code','',m.pin));c.append(p,el('p','','If the page doesn’t load, allow Sim Remote through Windows Firewall on private networks.'))};
 }
-when(tabs['Autopilot'].b,()=>!has('x'));when(tabs['Engines & power'].b,()=>D.engines!==0);applyProfile();show(store.get('tab','Fly'));status({off:true});for(const f of watch)f();connect();
+when(tabs['Autopilot'].b,()=>!has('x'));when(tabs['Engines & power'].b,()=>D.engines!==0);if(hosted){
+  const m=location.hostname.match(/^(.+)\.github\.io$/),repo=location.pathname.split('/')[1];
+  if(m)$('#dl').href=`https://github.com/${m[1]}/${repo}/releases/latest/download/SimRemote.exe`;
+  $('#home').hidden=false;$('#fa').value=store.get('addr','');$('#fp').value=store.get('addrpin','');
+  $('#here').onclick=()=>{store.set('here',true);$('#hmsg').textContent='Looking for Sim Remote…';tries=0;port=8642;connect()};
+  $('#far').onsubmit=e=>{e.preventDefault();const a=$('#fa').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,''),q=$('#fp').value.trim();
+    if(!/^[\w.-]+(:\d{1,5})?$/.test(a))return toast('Enter the address shown in the Sim Remote window, such as 192.168.1.20:8642.');
+    if(!/^\d{6}$/.test(q))return toast('Enter the six-digit PIN shown in the Sim Remote window.');
+    store.set('addr',a);store.set('addrpin',q);location.href=`http://${a.includes(':')?a:a+':8642'}/#pin=${q}`};
+}
+applyProfile();show(store.get('tab','Fly'));status({off:true});for(const f of watch)f();if(!hosted||store.get('here',false))connect();
 }</script>
 </body>
 </html>

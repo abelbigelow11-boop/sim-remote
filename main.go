@@ -28,7 +28,11 @@ import (
 //go:embed web
 var webFiles embed.FS
 
-const version = "1.0.0"
+const version = "1.1.0"
+
+// siteOrigin is the public web site whose copy of the control page may connect
+// to this app. If you fork the project, change it to your own GitHub Pages address.
+const siteOrigin = "https://abelbigelow11-boop.github.io"
 
 type client struct {
 	ws *websocket.Conn
@@ -149,8 +153,11 @@ func hostAllowed(h string) bool {
 var eventName = regexp.MustCompile(`^[A-Za-z0-9_.#:]{2,128}$`)
 
 func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
-	// The default upgrader also rejects connections from other web sites.
-	up := websocket.Upgrader{}
+	// Only this app's own page and the project's web site may connect.
+	up := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool {
+		o := r.Header.Get("Origin")
+		return o == "" || o == siteOrigin || strings.EqualFold(o, "http://"+r.Host)
+	}}
 	ws, err := up.Upgrade(w, r, nil)
 	if err != nil {
 		return
