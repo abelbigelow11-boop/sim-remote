@@ -27,6 +27,7 @@ GitHub Pages must publish from **main** and **/ (root)**. If you fork this, chan
 | This plane | Extras that suit the aircraft you're flying |
 | Landings | A score for every touchdown, with the reasons, and your past landings |
 | Map | Jump to any point, onto a runway, or lined up on approach |
+| Friends | Add pilots, see each other live on the map, teleport next to them and send quick messages |
 | Challenges | A new landing challenge every week, plus ones pilots make from the Map tab, with engine failures, stuck ailerons or flaps, and wind |
 | Leaderboard | Everyone's best landings: all airplanes, by plane and by challenge |
 | Account | Username and password only. Sign in on the PC and the phone, and the phone finds the PC |
@@ -60,7 +61,7 @@ The website keeps accounts, scores and challenges in a Firebase project (`web/on
 
 ## Data
 
-Airports and runways come from the public-domain [OurAirports](https://ourairports.com/data/) data (`tools/airports.py` rebuilds the list). The map uses [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright), and needs internet access.
+Airports and runways come from the public-domain [OurAirports](https://ourairports.com/data/) data (`tools/airports.py` rebuilds the list). The map uses [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright), and needs internet access. Ground heights come from [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) on AWS, so that jumps start above the mountains.
 
 ## Build it yourself
 

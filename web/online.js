@@ -21,7 +21,7 @@ const WORDS = {
 class CloudError extends Error { constructor(code, text) { super(text); this.code = code; } }
 
 function makeCloud(store, C = CLOUD) {
-  let me = store.get('me', null), tok = null, until = 0;
+  let me = store.get('me', null), tok = null, until = 0, skew = 0;
   const call = async (url, opt) => {
     let r, j;
     try { r = await fetch(url, opt); } catch { throw new CloudError('OFFLINE', 'Couldn’t reach the leaderboard. Check the internet connection.'); }
@@ -79,15 +79,69 @@ function makeCloud(store, C = CLOUD) {
       await token(); const p = await db('pc/' + me.uid, { own: true });
       return p && { at: p.at, links: String(p.urls).split(' ').filter(u => /^http:\/\/\d+\.\d+\.\d+\.\d+:\d+$/.test(u)).map(u => `${u}/#pin=${p.pin}`) };
     },
+    // ---- friends. Two people are friends once one asks and the other accepts.
+    clock: () => Date.now() + skew,       // the server's time, for telling who is online
+    async hello(findable) {
+      if (!findable) return db('users/' + me?.uid, { method: 'DELETE' });
+      const r = await db('users/' + me?.uid, { method: 'PUT', body: { name: me?.name, key: me?.name.toLowerCase(), at: NOW } });
+      skew = r.at - Date.now();
+    },
+    // Pilots whose name starts with the text, or those here most recently.
+    async people(text) {
+      const k = text.toLowerCase().replace(/[^a-z0-9_]/g, '');
+      const all = await db('users', { own: true, query: k ? { orderBy: '"key"', startAt: JSON.stringify(k), endAt: JSON.stringify(k + '~'), limitToFirst: 20 } : { orderBy: '"at"', limitToLast: 30 } }) || {};
+      return Object.entries(all).map(([uid, u]) => ({ uid, name: u.name, at: u.at })).filter(u => u.uid !== me.uid).sort((a, b) => k ? a.name.length - b.name.length : b.at - a.at);
+    },
+    async social() {
+      await token(); const get = p => db(`${p}/${me.uid}`, { own: true }).then(x => x || {});
+      const [friends, requests, inbox] = await Promise.all(['friends', 'requests', 'inbox'].map(get));
+      return { friends, requests, inbox };
+    },
+    blocked: async () => await db('blocks/' + me?.uid, { own: true }) || {},
+    async ask(uid) { await token(); await db('', { method: 'PATCH', body: { [`requests/${uid}/${me.uid}`]: { name: me.name, at: NOW }, [`mine/${me.uid}/r_${uid}`]: true } }); },
+    async accept(uid, name) { await token(); await db('', { method: 'PATCH', body: { [`friends/${me.uid}/${uid}`]: name, [`friends/${uid}/${me.uid}`]: me.name, [`requests/${me.uid}/${uid}`]: null } }); },
+    // Ends a friendship or request in both directions, and with a name, blocks new requests too.
+    async drop(uid, block) {
+      await token(); const m = me.uid, body = {};
+      for (const [a, b] of [[m, uid], [uid, m]]) body[`friends/${a}/${b}`] = body[`requests/${a}/${b}`] = body[`inbox/${a}/${b}`] = null;
+      if (block) body[`blocks/${m}/${uid}`] = block;
+      await db('', { method: 'PATCH', body });
+    },
+    unblock: uid => db(`blocks/${me?.uid}/${uid}`, { method: 'DELETE' }),
+    say: (uid, n, c) => db(`inbox/${uid}/${me?.uid}`, { method: 'PUT', body: { n, ...(c && { c }), at: NOW } }),
+    heard: uid => db(`inbox/${me?.uid}/${uid}`, { method: 'DELETE' }),
+    share: p => db('pos/' + me?.uid, p ? { method: 'PUT', body: { ...p, at: NOW } } : { method: 'DELETE' }).then(r => { if (r?.at) skew = r.at - Date.now(); }),
+    where: uid => db('pos/' + uid, { own: true }),
     // Asks for the password again, then removes the scores, the PC address and the account itself.
     async removeAccount(password) {
       keep(await post('signInWithPassword', { email: nameToLogin(me.name), password, returnSecureToken: true }), me.name);
-      const uid = me.uid, body = { [`mine/${uid}`]: null, [`pc/${uid}`]: null };
-      for (const b in await db('mine/' + uid, { own: true }) || {}) body[`boards/${b}/${uid}`] = null;
+      const uid = me.uid, body = {};
+      for (const k of ['mine', 'pc', 'users', 'pos', 'blocks']) body[`${k}/${uid}`] = null;
+      const both = f => { for (const [a, b] of [[uid, f], [f, uid]]) for (const k of ['friends', 'requests', 'inbox']) body[`${k}/${a}/${b}`] = null; };
+      for (const k of ['friends', 'requests']) for (const f in await db(`${k}/${uid}`, { own: true }) || {}) both(f);
+      for (const b in await db('mine/' + uid, { own: true }) || {}) if (b.startsWith('r_')) both(b.slice(2)); else body[`boards/${b}/${uid}`] = null;
       await db('', { method: 'PATCH', body });
       await post('delete', { idToken: tok }); signOut();
     },
   };
+}
+
+// ---- flying together. Messages are picked, never typed, because strangers can sign up.
+const SAY = { join: 'Come fly with me!', follow: 'Follow me.', wait: 'Wait for me.', race: 'Race you to the runway!', ready: 'I’m ready.', nice: 'Nice landing!', break: 'Back in a minute.', bye: 'Got to go. Bye!' };
+const ONLINE = 25000;                    // a flight not heard from for this long, in ms, is over
+const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+// Distance in nautical miles and true direction from one place to another.
+function between(a, b) {
+  const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
+  const y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r), z = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+  const dir = (Math.atan2(y, z) / r + 360) % 360;
+  return { nm: 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(x))), dir, word: COMPASS[Math.round(dir / 45) % 8] };
+}
+// Where to arrive next to a friend: behind them and a little to the right, allowing for how far they've flown since we heard.
+function beside(f, age) {
+  const r = Math.PI / 180, on = f.gnd ? 0 : f.gs * .5144 * Math.min(age, 30000) / 1000, back = on - (f.gnd ? 80 : 400), side = f.gnd ? 0 : 120;
+  const n = back * Math.cos(f.hdg * r) - side * Math.sin(f.hdg * r), e = back * Math.sin(f.hdg * r) + side * Math.cos(f.hdg * r);
+  return { lat: f.lat + n / 111320, lon: ((f.lon + e / (111320 * Math.cos(f.lat * r)) + 540) % 360) - 180, alt: f.alt, hdg: f.hdg, spd: f.gnd ? 0 : f.spd, ground: f.gnd };
 }
 
 // ---- challenges
@@ -136,4 +190,4 @@ function attempt(c, l, runway, plane) {
   return windOk(want, l.windKt || 0, l.windDir || 0) ? '' : `the wind wasn’t strong enough from ${String(want.from).padStart(3, '0')}°`;
 }
 const meets = (...a) => attempt(...a) === '';
-if (typeof module !== 'undefined') module.exports = { CLOUD, makeCloud, nameProblem, planeKey, makeChallenge, WEEKLY, weekly, meets, attempt, modsOf, modText, windOf, windOk };
+if (typeof module !== 'undefined') module.exports = { CLOUD, makeCloud, nameProblem, planeKey, makeChallenge, WEEKLY, weekly, meets, attempt, modsOf, modText, windOf, windOk, SAY, between, beside };

@@ -141,4 +141,5 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Airport data: OurAirports, public domain. Map: OpenStreetMap contributors, openstreetmap.org/copyright.
+Ground heights: Terrain Tiles on AWS, sources at github.com/tilezen/joerd/blob/master/docs/attribution.md
 Not affiliated with or endorsed by Microsoft or Asobo Studio. Microsoft Flight Simulator is a trademark of Microsoft.

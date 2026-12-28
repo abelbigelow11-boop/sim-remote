@@ -55,4 +55,30 @@ function scoreLanding(l, runway, kind) {
   const word = p >= 95 ? 'Perfect' : p >= 85 ? 'Smooth' : p >= 70 ? 'Good' : p >= 50 ? 'Firm' : p >= 30 ? 'Rough' : 'Ouch';
   return { score, word, lost };
 }
-if (typeof module !== 'undefined') module.exports = { angle, bearing, ahead, runwayEnds, findRunway, scoreLanding };
+// ---- terrain: heights in feet from the public Terrain Tiles, where color holds the height.
+const TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/11/', tiles = {};
+const pixelFeet = (r, g, b) => (r * 256 + g + b / 256 - 32768) * 3.28084;
+function tileAt(lat, lon) {
+  const n = 2048, x = ((lon + 540) % 360) / 360 * n, y = (1 - Math.asinh(Math.tan(lat * rad)) / Math.PI) / 2 * n;
+  return { key: `${Math.floor(x) % n}/${Math.floor(y)}`, px: Math.floor(x % 1 * 256), py: Math.floor(y % 1 * 256) };
+}
+const loadTile = key => tiles[key] ??= new Promise((ok, no) => {
+  const i = new Image(), t = setTimeout(() => no(new Error('slow')), 6000); i.crossOrigin = 'anonymous';
+  i.onload = () => { clearTimeout(t); const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); ok(g.getImageData(0, 0, 256, 256).data); };
+  i.onerror = () => { clearTimeout(t); no(new Error('no terrain')); }; i.src = TILES + key + '.png';
+}).catch(e => { delete tiles[key]; throw e; });
+async function groundAt(lat, lon, load = loadTile) {
+  const t = tileAt(lat, lon), d = await load(t.key), i = (t.py * 256 + t.px) * 4;
+  return Math.max(0, pixelFeet(d[i], d[i + 1], d[i + 2]));
+}
+// How high to start an approach so that it isn't inside a mountain: at least `normal`, 600 ft above
+// anything near the start, and with a straight line down to the runway that clears the ground.
+async function safeStart(r, elev, nm, normal, ground = groundAt) {
+  const jobs = [];
+  for (let d = .5; d <= nm; d += .25) for (const side of [-.12, 0, .12]) {
+    const p = ahead(...ahead(r.lat, r.lon, r.hdg, -d * 1852), r.hdg + 90, side * 1852);
+    jobs.push(ground(p[0], p[1]).then(g => d >= nm - .25 ? g + 600 : elev + 50 + (g + 300 * Math.min(1, d / 2) - elev - 50) * nm / d));
+  }
+  return Math.max(normal, ...await Promise.all(jobs));
+}
+if (typeof module !== 'undefined') module.exports = { groundAt, safeStart, tileAt, pixelFeet, angle, bearing, ahead, runwayEnds, findRunway, scoreLanding };

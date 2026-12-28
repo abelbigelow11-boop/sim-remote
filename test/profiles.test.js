@@ -93,3 +93,25 @@ test('weekly challenges name real runways and planes', () => {
   assert.ok(!meets({ ...c, plane: 'Y' }, { time: '2026-12-28T10:05:00Z' }, r, 'X'));
   assert.ok(nameProblem('ab') && nameProblem('a b c') && !nameProblem('Sky_King7'));
 });
+test('flying together', () => {
+  const { between, beside } = require('../web/online.js');
+  const jfk = { lat: 40.6398, lon: -73.7789 }, b = between(jfk, { lat: 51.4706, lon: -.4619 });
+  assert.ok(Math.abs(b.nm - 2991) < 12, b.nm); assert.equal(b.word, 'northeast');
+  assert.equal(between(jfk, jfk).nm, 0);
+  // Arrives close behind a friend who has flown on for 10 seconds since they were last heard from.
+  const f = { lat: 47, lon: 179.999, alt: 3000, hdg: 90, spd: 100, gs: 120, gnd: false }, q = beside(f, 10000), d = between(f, q);
+  assert.ok(d.nm > .05 && d.nm < .2 && q.lat < 47 && q.lon < 0, JSON.stringify(q));   // on the right, across the date line
+  const g = beside({ ...f, lon: 10, gnd: true, gs: 0 }, 9999);
+  assert.ok(g.ground && g.spd === 0 && Math.abs(between({ lat: 47, lon: 10 }, g).nm * 1852 - 80) < 1);
+});
+test('approaches start above the mountains', async () => {
+  const { safeStart, tileAt, pixelFeet } = require('../web/landing.js');
+  const r = { lat: 27.6860, lon: 86.7278, hdg: 60 }, flat = async () => 9000;
+  assert.equal(await safeStart(r, 9380, 3, 10384, flat), 10384);
+  // Lukla: the ground 3 miles out is above a normal approach.
+  assert.equal(await safeStart(r, 9380, 3, 10384, async (la, lo) => Math.hypot(la - r.lat, (lo - r.lon) * .886) * 60 > 2.7 ? 10896 : 8000), 11496);
+  // A ridge half way needs a higher line to the runway.
+  assert.ok(await safeStart(r, 1000, 3, 2000, async (la, lo) => { const d = Math.hypot(la - r.lat, (lo - r.lon) * .886) * 60; return d > 1.4 && d < 1.7 ? 2500 : 0; }) > 4000);
+  assert.deepEqual(tileAt(0, 0), { key: '1024/1024', px: 0, py: 0 });
+  assert.ok(Math.abs(pixelFeet(128, 100, 0) - 328.084) < .01);
+});

@@ -134,6 +134,9 @@ body.browse #tabs button:not(.net),body.browse #strip{display:none}#browse{displ
 main a{color:var(--set)}
 #failbar{background:var(--warn);color:#1d1210;padding:8px 16px;font-weight:600;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}#failbar[hidden]{display:none}#failbar .k{min-height:40px;color:var(--ink)}
 .wind{border-left:0;font-size:18px}.wind b{font-weight:600}
+.pal{background:none;border:0;white-space:nowrap}.pal svg{display:block;width:34px;height:34px;filter:drop-shadow(0 1px 2px #000)}.leaflet-tooltip.paln{background:#1d262b;color:#f4f8f9;border:0;font:600 13px/1.3 inherit;padding:3px 8px}.leaflet-tooltip.paln:before{display:none}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;border-bottom:1px solid var(--edge);padding:8px 0;max-width:640px}.row>span{flex:1 1 140px;overflow-wrap:anywhere}.row .k{min-height:44px;padding:6px 14px}
+.card .say{display:flex;gap:8px;margin-top:10px}.card .say select{flex:1;width:auto;min-width:0}.card .say .k{min-width:84px}
 </style>
 </head>
 <body>
@@ -190,7 +193,7 @@ const ev=(n,v=0)=>raw({t:'ev',n,v:Math.round(v)});
 const axis=(n,v)=>{if(demo)demo.send({t:'axis',n,v});else if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:'axis',n,v:Math.round(v*1000)/1000}))};
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000)}
 {const m=location.hash.match(/pin=(\d{6})/);if(m){pin=m[1];store.set('pin',pin);history.replaceState(null,'',location.pathname)}}
-let lastMsg=0,locked=false,port=8642,tries=0;
+let lastPing=0,lastMsg=0,locked=false,port=8642,tries=0;
 // This same page is also served by the public web site. There it talks to the
 // app on this PC, or sends phones to the PC's own address.
 const hosted=location.protocol==='https:';
@@ -207,7 +210,8 @@ function connect(){
   const sock=ws=new WebSocket(`ws://${hosted?"localhost:"+port:location.host}/ws?pin=${encodeURIComponent(pin)}`);
   lastMsg=Date.now();
   sock.onopen=()=>{tries=0;browse('');$('#home').hidden=true};
-  sock.onmessage=e=>{if(ws!==sock)return;lastMsg=Date.now();handle(JSON.parse(e.data))};
+  sock.onmessage=e=>{if(ws!==sock)return;lastMsg=Date.now();if(lastMsg-lastPing>900&&sock.readyState===1){lastPing=lastMsg;sock.send('{"t":"ping"}')}   // browsers slow timers down behind a full-screen simulator
+    handle(JSON.parse(e.data))};
   sock.onclose=()=>{if(ws!==sock)return;
     if(hosted){$('#home').hidden=browsing;port=8642+(port-8641)%3;if(++tries>=3)$('#hmsg').textContent='Can’t find Sim Remote on this PC. Check that its window is open and is version 1.1.0 or newer, and that this site is allowed to reach your local network. Still trying…';$('#own').hidden=tries<3}
     D={};live=false;status({off:true});for(const f of watch)f();if(!locked)setTimeout(connect,1500)};
@@ -401,7 +405,8 @@ const getAirports=()=>loading??=fetch('airports.json').then(r=>{if(!r.ok)throw 0
 const names={};                       // challenges seen so far, by id
 const oldApp=()=>{const p=el('p','','This needs Sim Remote 1.3.0 or newer on your PC. Download the latest version, close the old window and run the new one.');when(p,()=>!newApp());return p};
 
-let lastLanding,openBoard,showChallenge,approach;
+let lastLanding,openBoard,showChallenge,approach,joinFriend,palsOnMap,findOnMap,lastScore=0;
+const pals={};                        // friends by uid: {name, p: latest flight, on}
 { // Landings
   const box=el('div');box.id='lscore';const big=el('b'),txt=el('div'),word=el('h2'),where=el('p');txt.append(word,where);box.append(big,txt);
   const sp=el('div','specs'),lost=el('ul'),none=el('p','','Land the plane and your score appears here. Every landing is measured, from any tab.'),T=el('table'),tb=el('tbody');lost.id='lost';
@@ -433,7 +438,7 @@ let lastLanding,openBoard,showChallenge,approach;
   const clr=key('Clear landings',{do:()=>{if(confirm('Delete all your saved landings?'))raw({t:'clear'})}});clr.style.marginTop='14px';
   const missed=s=>{const why=attempt(store.get('ch',null),s.l,s.r,plane(s.l));return why==null?'':why?` It didn’t count for the challenge: ${why}.`:' Challenge landing!'};
   var gotLandings=m=>{list=m.list||[];pick=-1;draw();if(!list.length)return;
-    getAirports().catch(()=>{}).then(()=>{draw();if(m.new){const s=rate(list.at(-1));toast(`Landing score ${pts(s.score)}. ${s.word}, ${num(s.l.rate)} ft/min.${missed(s)}`)}})};
+    getAirports().catch(()=>{}).then(()=>{draw();if(m.new){const s=rate(list.at(-1));lastScore=s.score;toast(`Landing score ${pts(s.score)}. ${s.word}, ${num(s.l.rate)} ft/min.${missed(s)}`)}})};
   tab('Landings',oldApp(),none,box,sp,lost,sendB,past,avg,T,clr);draw();
 }
 
@@ -442,28 +447,43 @@ let lastLanding,openBoard,showChallenge,approach;
   find.type='search';find.id='apt';find.placeholder='Search airport, city or code';find.setAttribute('aria-label','Search airports');find.autocomplete='off';hits.id='hits';mapEl.id='map';pl.id='place';rowB.style.marginTop='12px';
   const field=(id,label,tag='input')=>{const l=el('label','',label),i=el(tag);i.id=id;if(tag==='input'){i.inputMode='numeric';i.autocomplete='off';i.onfocus=()=>i.select()}l.append(i);F.append(l);return i};
   const rw=field('m-r','Runway','select'),fa=field('m-a','Altitude (feet)'),fh=field('m-h','Heading (degrees)'),fs=field('m-s','Speed (knots)');
-  let map,me,pin,target=null,back=null;
+  let map,me,pin,target=null,back=null,jumps=0;
   // A sensible speed for arriving in the air.
   const slow=()=>{const d=DEMO_PLANES[P.name];return Math.round(D.vs0>20?D.vs0*1.35:({airliner:145,jet:130})[P.kind]||(d?.ias?d.ias*.62:80))};
   const cruise=()=>Math.round(D.ias>40?D.ias:(DEMO_PLANES[P.name]?.ias||110)*.9);
-  const jump=(p,what)=>{if(!live)return toast('Connect to Flight Simulator first.');if(D.lat!=null)back={lat:D.lat,lon:D.lon,alt:D.alt,hdg:D.hdgT??D.hdg,spd:D.ground?0:Math.max(0,D.ias||0),ground:!!D.ground,elev:D.alt};
+  const jump=(p,what)=>{if(!live)return toast('Connect to Flight Simulator first.');jumps++;if(D.lat!=null)back={lat:D.lat,lon:D.lon,alt:D.alt,hdg:D.hdgT??D.hdg,spd:D.ground?0:Math.max(0,D.ias||0),ground:!!D.ground,elev:D.alt};
     raw({t:'tp',...p,spd:Math.round(p.spd||0)});toast('Jumping to '+what+'.');bk.hidden=!back;if(map)map.setView([p.lat,p.lon],Math.max(map.getZoom(),11))};
+  joinFriend=f=>{const q=beside(f.p,cloud.clock()-f.p.at);if(!q.ground)q.spd=Math.max(q.spd,slow());jump({...q,elev:q.ground?q.alt:0},f.name)};
+  const palM={},palSvg='<svg viewBox="0 0 40 40"><path d="M20 3c2 0 3 3 3 6v6l14 8v4l-14-4v8l5 4v3l-8-2-8 2v-3l5-4v-8L3 27v-4l14-8V9c0-3 1-6 3-6z" fill="#7fdcf5" stroke="#1d262b" stroke-width="1.6"/></svg>';
+  palsOnMap=()=>{if(!map)return;let n=0;
+    for(const u of new Set([...Object.keys(pals),...Object.keys(palM)])){const f=pals[u];if(!f?.on){palM[u]?.remove();delete palM[u];continue}n++;
+      palM[u]??=L.marker([f.p.lat,f.p.lon],{keyboard:false,icon:L.divIcon({className:'pal',iconSize:[34,34],iconAnchor:[17,17],html:palSvg})}).addTo(map).bindTooltip('',{permanent:true,direction:'right',offset:[16,0],className:'paln'});
+      palM[u].setLatLng([f.p.lat,f.p.lon]);const t=el('span','',`${f.name}, ${f.p.gnd?'on the ground':num(f.p.alt)+' ft'}`);palM[u].setTooltipContent(t);palM[u].getElement().firstChild.style.transform=`rotate(${f.p.hdg}deg)`}
+    allB.hidden=!n};
+  findOnMap=async f=>{show('Map');for(let i=0;i<40&&!map;i++)await new Promise(r=>setTimeout(r,100));map?.setView([f.p.lat,f.p.lon],Math.max(map.getZoom(),11));palsOnMap()};
+  const allB=key('Show everyone',{do:()=>{const l=Object.values(pals).filter(f=>f.on).map(f=>[f.p.lat,f.p.lon]);if(D.lat!=null)l.push([D.lat,D.lon]);if(l.length)map.fitBounds(l,{padding:[50,50],maxZoom:13})}});allB.hidden=true;
   const end=()=>target?.ends?.[+rw.value];
   const onRwy=key('On the runway',{do:()=>{const r=end(),q=ahead(r.lat,r.lon,r.hdg,50);jump({lat:q[0],lon:q[1],alt:target.elev,hdg:r.hdg,spd:0,ground:true,elev:target.elev},`runway ${r.name}`)}});
   // With no power, start high enough to glide there. With no flaps, start faster.
-  approach=(r,elev,nm,fails=[])=>{const q=ahead(r.lat,r.lon,r.hdg,-nm*1852),glide=fails.includes('eA')||fails.includes('e1')&&D.engines<=1;
+  approach=async(r,elev,nm,fails=[])=>{if(!live)return toast('Connect to Flight Simulator first.');const q=ahead(r.lat,r.lon,r.hdg,-nm*1852),glide=fails.includes('eA')||fails.includes('e1')&&D.engines<=1;
     const up=glide?400+nm*6076/(({airliner:11,jet:9,glider:20,heli:4})[P.kind]||6.5):50+nm*318;
-    jump({lat:q[0],lon:q[1],alt:Math.round(elev+up),hdg:r.hdg,spd:slow()*(fails.includes('f')?1.2:1),ground:false,elev},`${nm} miles from runway ${r.name}`)};
+    let alt=elev+up;try{alt=await safeStart(r,elev,nm,alt)}catch{}
+    const p={lat:q[0],lon:q[1],alt:Math.round(alt),hdg:r.hdg,spd:slow()*(fails.includes('f')?1.2:1),ground:false,elev},go=()=>{jump(p,`${nm} miles from runway ${r.name}`);if(fails.length)raw({t:'fail',n:fails.join(',')})};
+    go();const home=back,id=++jumps;
+    // If the simulator still put us on the ground there, try again from higher up.
+    for(let i=0;i<2;i++){await new Promise(k=>setTimeout(k,3500));if(id!==jumps||!live||!D.ground||D.lat==null||between(D,p).nm>1.5)return;p.alt+=2000;go();back=home;toast('The ground was in the way. Starting higher.')}};
   const fin=nm=>key(nm+' miles out, lined up',{do:()=>approach(end(),target.elev,nm)});
   const mk=key('Make a landing challenge here',{do:()=>showChallenge(target.code,target.title,end().name)});
-  const over=key('Jump here in the air',{do:()=>{const a=parseFloat(fa.value),h=parseFloat(fh.value),s=parseFloat(fs.value);if(!(a>=-1000&&a<=60000)||!(h>=0&&h<=360)||!(s>=0&&s<=700))return toast('Check the altitude, heading and speed.');jump({lat:target.lat,lon:target.lon,alt:a,hdg:h,spd:s,ground:false,elev:target.elev},target.name)}});
+  const over=key('Jump here in the air',{do:async()=>{const a=parseFloat(fa.value),h=parseFloat(fh.value),s=parseFloat(fs.value);if(!(a>=-1000&&a<=60000)||!(h>=0&&h<=360)||!(s>=0&&s<=700))return toast('Check the altitude, heading and speed.');const t=target;let g=null;try{g=await groundAt(t.lat,t.lon)}catch{}
+    if(g!=null&&a<g+300)return toast(`The ground there is ${num(g)} ft high. Choose at least ${num(Math.ceil((g+500)/100)*100)} ft.`);jump({lat:target.lat,lon:target.lon,alt:a,hdg:h,spd:s,ground:false,elev:target.elev},target.name)}});
   const f3=fin(3),f10=fin(10);for(const b of [onRwy,f3,f10,over])b.classList.add('jump');
   const bk=key('Go back to where I was',{do:()=>jump(back,'where you were')}),ctr=key('Show my plane',{do:()=>D.lat==null?toast('Waiting for Flight Simulator.'):map&&map.setView([D.lat,D.lon],Math.max(map.getZoom(),10))});bk.hidden=true;
-  go.append(onRwy,f3,f10,over,mk);rowB.append(ctr,bk);
+  go.append(onRwy,f3,f10,over,mk);rowB.append(ctr,allB,bk);
   const pickPlace=t=>{target=t;ph.textContent=t.name;const n=t.ends?.length;pd.textContent=t.elev!=null?`${num(t.elev)} feet above sea level.`:'Heights are above sea level, so go higher near mountains.';
     rw.replaceChildren(...(t.ends||[]).map((r,i)=>{const o=el('option','',`${r.name}${r.len?`, ${num(r.len)} ft`:''}`);o.value=i;return o}));
     mk.hidden=!n;rw.parentElement.hidden=onRwy.hidden=f3.hidden=f10.hidden=!n||P.kind==='balloon';F.hidden=false;over.hidden=false;
     fa.value=Math.round(Math.max(t.elev!=null?t.elev+3000:5000,D.ground?0:D.alt||0)/100)*100;fh.value=hdg(D.hdgT??D.hdg??360);fs.value=cruise();
+    if(t.elev==null)groundAt(t.lat,t.lon).then(g=>{if(target!==t)return;pd.textContent=`The ground here is ${num(g)} feet above sea level.`;if(+fa.value<g+2000)fa.value=Math.ceil((g+3000)/100)*100}).catch(()=>{});
     if(map){pin??=L.marker([0,0],{icon:L.divIcon({className:'',html:'<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39C15 39 2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25z" fill="#ff8a70" stroke="#1d262b" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#1d262b"/></svg>',iconSize:[30,40],iconAnchor:[15,39]})}).addTo(map);pin.setLatLng([t.lat,t.lon])}};
   const airport=a=>{hits.replaceChildren();find.value='';pickPlace({code:a[0],title:a[1],name:`${a[1]} (${a[0]})`,lat:a[4],lon:a[5],elev:a[6],ends:runwayEnds(a)});map?.setView([a[4],a[5]],13)};
   const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ');
@@ -478,13 +498,74 @@ let lastLanding,openBoard,showChallenge,approach;
   onShow.Map=async()=>{if(map){map.invalidateSize();return}if(making)return;making=1;
     try{await Promise.all([load('link',{rel:'stylesheet',href:'leaflet.css'}),load('script',{src:'leaflet.js'})])}catch{making=0;return toast('Couldn’t load the map.')}
     map=L.map(mapEl,{worldCopyJump:true}).setView(D.lat!=null?[D.lat,D.lon]:[30,-40],D.lat!=null?10:2);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, heights from <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>'}).addTo(map);
     map.on('click',e=>{const p=e.latlng.wrap();pickPlace({name:`${Math.abs(p.lat).toFixed(3)}° ${p.lat<0?'south':'north'}, ${Math.abs(p.lng).toFixed(3)}° ${p.lng<0?'west':'east'}`,lat:p.lat,lon:p.lng})});
     const paint=()=>{if(D.lat==null||tabs.Map.s.hidden)return;if(!me){me=L.marker([D.lat,D.lon],{interactive:false,icon:L.divIcon({className:'me',iconSize:[40,40],iconAnchor:[20,20],html:'<svg viewBox="0 0 40 40"><path d="M20 3c2 0 3 3 3 6v6l14 8v4l-14-4v8l5 4v3l-8-2-8 2v-3l5-4v-8L3 27v-4l14-8V9c0-3 1-6 3-6z" fill="#fff" stroke="#1d262b" stroke-width="1.6"/></svg>'})}).addTo(map);map.setView([D.lat,D.lon],10)}
       me.setLatLng([D.lat,D.lon]);me.getElement().firstChild.style.transform=`rotate(${D.hdgT??D.hdg??0}deg)`};
-    watch.push(paint);paint()};
+    watch.push(paint);paint();palsOnMap()};
 }
 
+{ // Friends
+  const out=el('p','','Sign in on the Account tab to find other pilots, add friends and fly together.'),body=el('div'),ask=el('div'),fly=el('div','list'),flyN=el('p'),off=el('div'),find=el('input','find'),res=el('div'),blk=el('details'),blkL=el('div'),o=el('div');
+  find.type='search';find.id='pilot';find.placeholder='Search by username';find.setAttribute('aria-label','Search pilots');find.autocomplete='off';find.autocapitalize='off';find.style.marginBottom='8px';blk.append(el('summary','','Blocked pilots'),blkL);blk.style.marginTop='14px';
+  const set={share:store.get('share',true),find:store.get('findme',true)};
+  const opt=(k,t,f)=>{const l=el('label','opt'),i=el('input');i.type='checkbox';i.id='fr-'+k;i.checked=set[k];i.onchange=()=>{set[k]=i.checked;f(i.checked)};l.append(i,t);return l};
+  const go=async(f,done)=>{try{await f();if(done)toast(done);await social()}catch(e){toast(e.message)}};
+  const small=(t,f)=>{const b=el('button','k',t);b.type='button';b.onclick=async()=>{b.disabled=true;await f();b.disabled=false};return b};
+  const row=(name,...b)=>{const r=el('div','row');r.append(el('span','',name),...b);return r};
+  let requests={},asked=new Set(store.get('asked',[])),hello=null,heard={},firstLook=true;
+  const drop=(u,n)=>confirm(`Remove ${n} from your friends?`)&&go(()=>cloud.drop(u),'Removed.'),block=(u,n)=>confirm(`Block ${n}? They won’t be able to ask you again or see your flight.`)&&go(()=>cloud.drop(u,n),'Blocked.');
+  const away=f=>{if(D.lat==null)return'';const b=between(D,f.p),up=f.p.alt-(D.alt??f.p.alt);return b.nm<.3?'Right next to you.':`${num(b.nm,b.nm<10?1:0)} miles ${b.word} of you${Math.abs(up)>=200&&b.nm<200?`, ${num(Math.abs(Math.round(up/100)*100))} ft ${up>0?'above':'below'}`:''}.`};
+  // Friends who are flying each get a card, kept between updates so menus don't close.
+  const card=u=>{const f=pals[u],c=el('div','card'),t=h(f.name),p=el('p'),a=el('div','opt2'),join=key('Teleport to them',{do:()=>f.on&&joinFriend(f)}),s=el('div','say'),sel=el('select'),b=small('Send',()=>go(()=>cloud.say(u,sel.value),'Sent to '+f.name+'.'));join.classList.add('jump');
+    a.append(join,key('Show on map',{do:()=>findOnMap(f)}),key('Turn toward them',{do:()=>{if(!live||D.hdg==null)return toast('Connect to Flight Simulator first.');const m=Math.round(between(D,f.p).dir-((D.hdgT??D.hdg)-D.hdg)+720)%360;ev('HEADING_BUG_SET',m);toast(`Heading set to ${hdg(m)}. Turn on heading mode to follow it.`)}}));
+    sel.setAttribute('aria-label','Message to '+f.name);for(const k in SAY){const o=el('option','',SAY[k]);o.value=k;sel.append(o)}s.append(sel,b);c.append(t,p,a,s);
+    c.paint=()=>{p.textContent=`${f.p.plane}, ${f.p.gnd?'on the ground':`${num(f.p.alt)} ft, ${num(f.p.spd)} knots`}. ${away(f)}${f.p.score?` Last landing ${f.p.score.toLocaleString('en-US')}.`:''}`};c.paint();return c};
+  const cards={};
+  const draw=()=>{const m=cloud.me;out.hidden=!!m;body.hidden=!m;if(!m)return;
+    const all=Object.entries(pals).sort((a,b)=>a[1].name.localeCompare(b[1].name)),up=all.filter(([,f])=>f.on);
+    for(const u in cards)if(!pals[u]?.on){cards[u].remove();delete cards[u]}
+    for(const [u] of up){if(!cards[u])fly.append(cards[u]=card(u));cards[u].paint()}
+    flyN.hidden=!!up.length;flyN.textContent=all.length?'None of your friends are flying right now.':'You haven’t added any friends yet. Find a pilot below.';
+    ask.replaceChildren(...Object.entries(requests).map(([u,r])=>row(`${r.name} wants to be friends`,small('Accept',()=>go(()=>cloud.accept(u,r.name),`You and ${r.name} are friends.`)),small('Decline',()=>go(()=>cloud.drop(u))),small('Block',()=>block(u,r.name)))));
+    offH.hidden=!all.length;off.replaceChildren(...all.map(([u,f])=>row(f.name+(f.on?', flying now':''),small('Remove',()=>drop(u,f.name)),small('Block',()=>block(u,f.name)))));
+    const n=Object.keys(requests).length;tabs.Friends.b.textContent=n?`Friends (${n})`:'Friends'};
+  const offH=h('All friends');
+  let turn=0;const look=async()=>{if(!cloud.me)return;const t=++turn;try{const l=await cloud.people(find.value);if(t!==turn)return;
+    res.replaceChildren(...(l.length?l.map(u=>row(u.name,pals[u.uid]?el('small','','Friend'):requests[u.uid]?small('Accept',()=>go(()=>cloud.accept(u.uid,u.name),`You and ${u.name} are friends.`).then(look)):asked.has(u.uid)?el('small','','Asked'):small('Add friend',async()=>{await go(async()=>{await cloud.ask(u.uid);asked.add(u.uid);store.set('asked',[...asked])},`Asked ${u.name}. They need to accept.`);look()}))):[el('p','',find.value?'No pilot by that name.':'No other pilots yet. Share your site with a friend.')]))}
+    catch(e){if(t===turn)res.replaceChildren(el('p','',e.message))}};
+  let lt;find.oninput=()=>{clearTimeout(lt);lt=setTimeout(look,300)};
+  // Friends, requests and messages.
+  async function social(){if(!cloud.me)return;const who=cloud.me.uid;
+    if(hello!==who){for(const u in pals)delete pals[u];requests={};heard={};firstLook=true;await cloud.hello(set.find);hello=who}
+    const s=await cloud.social();if(cloud.me?.uid!==who)return;
+    const had=Object.keys(pals).join();
+    for(const u in pals)if(!s.friends[u])delete pals[u];
+    for(const u in s.friends){if(!pals[u])pals[u]={name:s.friends[u],on:false,p:null};if(asked.delete(u))store.set('asked',[...asked])}
+    for(const u in s.requests)if(!requests[u]&&!pals[u])toast(`${s.requests[u].name} wants to be friends. See the Friends tab.`);
+    requests=Object.fromEntries(Object.entries(s.requests).filter(([u])=>!pals[u]));
+    for(const u in s.inbox){const m=s.inbox[u];if(!pals[u]||heard[u]===m.at)continue;heard[u]=m.at;cloud.heard(u).catch(()=>{});if(cloud.clock()-m.at>6e5)continue;
+      if(m.n==='ch'&&m.c){const w=weekly();names[w.id]??=w;const c=names[m.c]||(await cloud.challenges().catch(()=>[])).find(c=>c.id===m.c);if(c){names[c.id]=c;note(`${pals[u].name} challenges you: ${c.title}, runway ${c.runway}`,'See challenge',()=>{show('Challenges');openInvite(c)})}}
+      else if(SAY[m.n])note(`${pals[u].name}: ${SAY[m.n]}`,m.n==='join'||m.n==='follow'||m.n==='race'?'Teleport to them':'',()=>pals[u]?.on?joinFriend(pals[u]):toast('They aren’t flying right now.'))}
+    draw();if(cur==='Friends'&&had!==Object.keys(pals).join())look()}
+  // A message stays on screen until it's dealt with.
+  const bar=el('div');bar.id='notes';$('#main').before(bar);
+  const note=(t,act,f)=>{const r=el('div','row');r.style.cssText='background:var(--set);color:#10201a;padding:8px 16px;max-width:none';r.append(el('span','',t));for(const [n,g] of [...(act?[[act,f]]:[]),['Close',()=>{}]]){const b=el('button','k',n);b.type='button';b.style.color='var(--ink)';b.onclick=()=>{r.remove();g()};r.append(b)}bar.append(r);while(bar.children.length>3)bar.firstChild.remove()};
+  async function flights(){await Promise.all(Object.entries(pals).map(async([u,f])=>{let p=null;try{p=await cloud.where(u)}catch{}const was=f.p,on=!!p&&cloud.clock()-p.at<ONLINE;if(on&&!f.on&&!firstLook)toast(f.name+' is flying.');if(on&&f.on&&p.score&&p.score!==was?.score)toast(`${f.name} landed: ${p.score.toLocaleString('en-US')}.`);f.on=on;f.p=p}));firstLook=false;draw();palsOnMap()}
+  let t1=0,t2=0,busy=false;setInterval(async()=>{if(!cloud.me||document.hidden||busy)return;const near=cur==='Friends'||cur==='Map',t=Date.now();busy=true;
+    try{if(t-t1>(near?8000:20000)){t1=t;await social()}if(t-t2>(near?4000:20000)){t2=t;await flights()}}catch{}finally{busy=false}},1000);
+  // My own flight, sent from the simulator's updates so it keeps going behind a full-screen game.
+  let sentAt=0;watch.push(()=>{const t=Date.now();if(!live||demo||!cloud.me||!set.share||D.lat==null||hello!==cloud.me.uid||t-sentAt<(D.ground?8000:3000)||!Object.keys(pals).length)return;sentAt=t;const lim=(v,a,b,r=1)=>Math.round(clamp(v||0,a,b)*r)/r;
+    cloud.share({lat:lim(D.lat,-90,90,1e5),lon:lim(D.lon,-180,180,1e5),alt:lim(D.alt,-2000,100000),hdg:lim(D.hdgT??D.hdg,0,360),spd:lim(D.ias,0,1000),gs:lim(D.gs,0,3000),gnd:!!D.ground,plane:(P.basic?title:P.name).slice(0,60)||'Aircraft',...(lastScore&&{score:lastScore})}).catch(()=>{})});
+  blk.ontoggle=async()=>{if(!blk.open)return;try{const l=Object.entries(await cloud.blocked());blkL.replaceChildren(...(l.length?l.map(([u,n])=>row(n,small('Unblock',()=>go(()=>cloud.unblock(u),'Unblocked.').then(()=>blk.ontoggle())))):[el('p','','Nobody.')]))}catch(e){toast(e.message)}};
+  o.append(opt('share','Friends can see my flight on the map',v=>{store.set('share',v);if(!v&&cloud.me)cloud.share(null).catch(()=>{})}),opt('find','Other pilots can find me',v=>{store.set('findme',v);if(cloud.me)cloud.hello(v).catch(e=>toast(e.message))}));
+  body.append(ask,h('Flying now'),flyN,fly,offH,off,h('Find pilots'),find,res,h('Settings'),o,el('p','','Friends see where your plane is in the simulator, never where you are. Nobody else can see it.'),el('p','','To see each other’s planes out the window, turn on multiplayer in Flight Simulator and choose the same server.'),blk);
+  tab('Friends',out,body);tabs.Friends.b.classList.add('net');onShow.Friends=()=>{draw();t1=t2=0;look()};
+  // For the Challenges tab.
+  var invite=async c=>{const l=Object.keys(pals);if(!cloud.me){toast('Sign in first.');return show('Account')}if(!l.length){toast('Add a friend first.');return show('Friends')}try{await Promise.all(l.map(u=>cloud.say(u,'ch',c.id)));toast(l.length===1?`Invited ${pals[l[0]].name}.`:`Invited your ${l.length} friends.`)}catch(e){toast(e.message)}};
+}
+
+let openInvite;
 { // Challenges
   const now=el('div','card'),wk=el('div','card'),mk=el('div','card'),L=el('div','list'),none=el('p','','Loading…');mk.hidden=true;
   const text=c=>`${c.plane||'Any plane'}, runway ${c.runway}, starting ${c.nm} miles out${modsOf(c).length?'. Harder: '+modsOf(c).map(modText).join(', '):''}`;
@@ -498,12 +579,13 @@ let lastLanding,openBoard,showChallenge,approach;
     store.set('ch',{...c,after:lastLanding(),whdg:r.hdg});draw();
     // Wind has to be set in the simulator, so the first press shows what to set.
     const w=windOf(c,r.hdg);if(demo&&w)demo.send({t:'wind',kt:w.kt,from:w.from});else if(!again&&!windOk(w,D.windKt||0,D.windDir||0)){main.scrollTop=0;return toast('Set the wind first, then choose Start.')}
-    approach(r,a[6],c.nm,f);if(f.length)raw({t:'fail',n:f.join(',')})};
-  const acts=c=>{const d=el('div','opt2'),b=key('Start',{do:()=>start(c)});b.classList.add('jump');d.append(b,key('See scores',{do:()=>{names[c.id]=c;openBoard(c.id)}}));return d};
+    approach(r,a[6],c.nm,f)};
+  const acts=c=>{const d=el('div','opt2'),b=key('Start',{do:()=>start(c)});b.classList.add('jump');d.append(b,key('See scores',{do:()=>{names[c.id]=c;openBoard(c.id)}}),key('Invite friends',{do:()=>invite(c)}));return d};
   const fill=(e,head,c,more='')=>{e.replaceChildren(h(head),el('p','',text(c)+more),acts(c))};
   const draw=()=>{const c=store.get('ch',null);now.hidden=!c;if(c){fill(now,'Your challenge: '+c.title,c,'. Land there, then choose Send to the leaderboard in the Landings tab.');const b=now.lastChild.firstChild;b.onclick=()=>start(c,true);want=c.whdg!=null?windOf(c,c.whdg):null;if(want){now.insertBefore(wind,now.lastChild);windNow()}
       if(modsOf(c).some(m=>m[0]==='e'))now.insertBefore(el('p','','The engine quits about 10 seconds after you start.'),now.lastChild);if(modsOf(c).includes('a'))now.insertBefore(el('p','','Ailerons stuck means the stick won’t roll the plane. Steer with the rudder.'),now.lastChild)}else want=null
     const w=weekly();names[w.id]=w;fill(wk,'This week: '+w.title,w,`. Ends ${new Date(w.ends).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}.`)};
+  const inv=el('div','card');inv.hidden=true;openInvite=c=>{fill(inv,'You’re invited: '+c.title,c);inv.hidden=false;main.scrollTop=0};
   const load=async()=>{draw();try{const a=await cloud.challenges();for(const c of a)names[c.id]=c;none.hidden=!!a.length;none.textContent='Nobody has made one yet. Be the first.';
     L.replaceChildren(...a.map(c=>{const d=el('div','card');fill(d,c.title,c,`. Made by ${c.by}.`);return d}))}catch(e){none.hidden=false;none.textContent=e.message}};
   showChallenge=(code,title,runway)=>{if(!cloud.me){toast('Sign in or create an account first.');return show('Account')}
@@ -513,7 +595,7 @@ let lastLanding,openBoard,showChallenge,approach;
     wd.parentElement.hidden=true;wk.onchange=()=>wd.parentElement.hidden=!wk.value;
     const save=key('Post this challenge',{do:async()=>{save.disabled=true;try{const c=makeChallenge(code,title,runway,+nm.value,pl.value,[eng.value,ail.value,fl.value,wk.value&&`w${wk.value}${wd.value}`].filter(Boolean)),fresh=await cloud.addChallenge(c);mk.hidden=true;toast(fresh?'Challenge posted.':'That challenge already exists, so you can join it.');await load()}catch(e){toast(e.message)}finally{save.disabled=false}}});save.classList.add('jump');
     const row=el('div','opt2');row.append(save,key('Cancel',{do:()=>mk.hidden=true}));mk.replaceChildren(h('New challenge'),el('p','',`${title}, runway ${runway}. Everyone will see it with your username. Wind can only be set inside Flight Simulator, so pilots are told what to set and it’s checked when they land.`),F,row);mk.hidden=false;show('Challenges')};
-  tab('Challenges',mk,now,wk,h('Made by pilots'),none,L,el('p','','To make your own, open the Map tab, pick an airport and runway, then choose Make a landing challenge here.'),el('p','','For a fair contest, use Clear Skies unless the challenge asks for wind.'));
+  tab('Challenges',inv,mk,now,wk,h('Made by pilots'),none,L,el('p','','To make your own, open the Map tab, pick an airport and runway, then choose Make a landing challenge here.'),el('p','','For a fair contest, use Clear Skies unless the challenge asks for wind.'));
   tabs.Challenges.b.classList.add('net');onShow.Challenges=load;tabs.Map.b.classList.add('net');
 }
 
@@ -522,14 +604,15 @@ let lastLanding,openBoard,showChallenge,approach;
   const add=(p,v,t)=>{const o=el('option','',t);o.value=v;p.append(o)},gc=el('optgroup'),gp=el('optgroup');gc.label='Challenges';gp.label='By plane';add(sel,'all','All airplanes');sel.append(gc,gp);
   PROFILES.map(p=>p.name).sort().forEach(n=>add(gp,'p_'+planeKey(n),n));
   const nameOf=c=>`${c.id[0]==='w'?'This week: ':''}${c.title} ${c.runway}, ${c.plane||'any plane'}, ${c.nm} miles${modsOf(c).map(m=>', '+modText(m)).join('')}`;
-  let turn=0;const load=async()=>{const t=++turn;msg.hidden=false;msg.textContent='Loading…';tb.replaceChildren();T.hidden=true;
-    try{const a=await cloud.top(sel.value);if(t!==turn)return;T.hidden=!a.length;msg.hidden=!!a.length;msg.textContent='No scores yet. Land, then send yours from the Landings tab.';
+  const only=el('label','opt'),oi=el('input');oi.type='checkbox';oi.id='lb-f';only.append(oi,'Only me and my friends');oi.onchange=()=>load();
+  let turn=0;const load=async()=>{const t=++turn;only.hidden=!cloud.me;msg.hidden=false;msg.textContent='Loading…';tb.replaceChildren();T.hidden=true;
+    try{const f=oi.checked&&cloud.me?(await cloud.social()).friends:null,a=(await cloud.top(sel.value,f?1000:100)).filter(e=>!f||f[e.uid]||e.uid===cloud.me.uid);if(t!==turn)return;T.hidden=!a.length;msg.hidden=!!a.length;msg.textContent='No scores yet. Land, then send yours from the Landings tab.';
       tb.replaceChildren(...a.map((e,i)=>{const r=el('tr',e.uid===cloud.me?.uid?'you':''),l=el('td','',e.plane);l.append(el('small','',`${e.place}, ${num(e.rate)} ft/min, ${new Date(e.at).toLocaleDateString()}`));r.append(el('td','',i+1),el('td','',e.name),l,el('td','',e.score.toLocaleString('en-US')));return r}))}
     catch(e){if(t===turn)msg.textContent=e.message}};
   const list=()=>{const v=sel.value;gc.replaceChildren();const w=weekly();names[w.id]=w;for(const c of Object.values(names))add(gc,c.id,nameOf(c));sel.value=v;if(sel.selectedIndex<0)sel.value='all'};
   openBoard=b=>{list();sel.value=b;if(sel.selectedIndex<0)sel.value='all';show('Leaderboard')};
   sel.onchange=load;const again=key('Refresh',{do:load});again.style.marginTop='14px';
-  tab('Leaderboard',sel,msg,T,again,el('p','','Each pilot’s best landing is shown. Helicopters, air taxis and balloons have their own boards by plane.'));
+  tab('Leaderboard',sel,only,msg,T,again,el('p','','Each pilot’s best landing is shown. Helicopters, air taxis and balloons have their own boards by plane.'));
   tabs.Leaderboard.b.classList.add('net');onShow.Leaderboard=()=>{list();load();cloud.challenges().then(a=>{for(const c of a)names[c.id]=c;list()}).catch(()=>{})};
 }
 

@@ -18,6 +18,7 @@ WHAT IT DOES
 - Knows 111 aircraft, with basic controls for the rest
 - Scores every landing out of 1,000,000
 - Jump to any airport or lined up on final. Save your flight first.
+- Friends: see each other on the map and teleport to them
 - Landing challenges and leaderboards. These need a free account with just a
   username and password.
 
