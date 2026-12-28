@@ -15,7 +15,7 @@ Nothing needs installing in the simulator. Keep the Sim Remote window open while
 
 ## The web site
 
-The controls are also at <https://abelbigelow11-boop.github.io/sim-remote/>. On the PC with the simulator, run Sim Remote, open the site and choose **Connect on this PC**. On a phone, the site sends you to the PC's own address, because browsers don't let a secure site talk directly to a PC on your Wi-Fi.
+The controls are also at <https://abelbigelow11-boop.github.io/sim-remote/>. Running Sim Remote opens the site and connects it, so the PC, the example and phones all show the same page and the same landings. Without internet it opens its own copy instead (`-local` always does). If the browser asks to reach your local network, choose **Allow**. On a phone, the site sends you to the PC's own address, because browsers don't let a secure site talk directly to a PC on your Wi-Fi.
 
 GitHub Pages must publish from **main** and **/ (root)**. If you fork this, change `siteOrigin` in `main.go` to your own site.
 

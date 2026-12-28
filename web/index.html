@@ -145,7 +145,7 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
       <p>Download Sim Remote, run it, then connect. If your browser asks to reach apps or devices on your network, choose Allow.</p>
       <a class="go alt" id="dl" href="#">Download Sim Remote</a>
       <button class="go" id="here" type="button">Connect on this PC</button>
-      <p id="hmsg" role="status"></p></section>
+      <p id="hmsg" role="status"></p><p id="own" hidden>Or use <a href="http://localhost:8642/">the copy inside the app</a>. It has the same controls and landings.</p></section>
     <section><h2>On a phone or tablet</h2>
       <p>Use the same Wi-Fi as the PC. Scan the code in the PC’s Phone &amp; settings tab, or type what the Sim Remote window shows.</p>
       <form id="far"><label for="fa">Address</label><input id="fa" placeholder="192.168.1.20:8642" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="fp">PIN</label><input id="fp" inputmode="numeric" maxlength="6" autocomplete="off"><button class="go">Open the controls</button></form></section>
@@ -194,7 +194,7 @@ function connect(){
   sock.onopen=()=>{tries=0;$('#home').hidden=true};
   sock.onmessage=e=>{if(ws!==sock)return;lastMsg=Date.now();handle(JSON.parse(e.data))};
   sock.onclose=()=>{if(ws!==sock)return;
-    if(hosted){$('#home').hidden=false;port=8642+(port-8641)%3;if(++tries>=3)$('#hmsg').textContent='Can’t find Sim Remote on this PC. Check that its window is open and is version 1.1.0 or newer, and that this site is allowed to reach your local network. Still trying…'}
+    if(hosted){$('#home').hidden=false;port=8642+(port-8641)%3;if(++tries>=3)$('#hmsg').textContent='Can’t find Sim Remote on this PC. Check that its window is open and is version 1.1.0 or newer, and that this site is allowed to reach your local network. Still trying…';$('#own').hidden=tries<3}
     D={};live=false;status({off:true});for(const f of watch)f();if(!locked)setTimeout(connect,1500)};
 }
 setInterval(()=>{if(ws?.readyState!==1)return;ws.send('{"t":"ping"}');if(Date.now()-lastMsg>5000)ws.close()},1000);
@@ -538,6 +538,7 @@ when(tabs['Autopilot'].b,()=>!has('x'));when(tabs['Engines & power'].b,()=>D.eng
     if(!/^\d{6}$/.test(q))return toast('Enter the six-digit PIN shown in the Sim Remote window.');
     store.set('addr',a);store.set('addrpin',q);location.href=`http://${a.includes(':')?a:a+':8642'}/#pin=${q}`};
 }
+{const m=hosted&&location.hash.match(/connect=(\d{4,5})/);if(m){port=+m[1];store.set('here',true);$('#hmsg').textContent='Looking for Sim Remote…';$('#own a').href=`http://localhost:${port}/`;history.replaceState(null,'',location.pathname)}}
 applyProfile();show(store.get('tab','Fly'));status({off:true});for(const f of watch)f();if(!hosted||store.get('here',false))connect();
 }</script>
 </body>

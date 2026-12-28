@@ -33,6 +33,7 @@ const version = "1.4.0"
 // siteOrigin is the public web site whose copy of the control page may connect
 // to this app. If you fork the project, change it to your own GitHub Pages address.
 const siteOrigin = "https://abelbigelow11-boop.github.io"
+const sitePage = siteOrigin + "/sim-remote/web/"
 
 type client struct {
 	ws *websocket.Conn
@@ -318,6 +319,21 @@ func loadPin() string {
 	return cfg.Pin
 }
 
+// startPage is what opens on this PC: the public web site, told to connect to
+// this app, or the app's own copy of the page when the site can't be reached.
+func startPage(site string, port int, local bool) string {
+	if !local {
+		cl := http.Client{Timeout: 4 * time.Second}
+		if r, err := cl.Get(site); err == nil {
+			r.Body.Close()
+			if r.StatusCode == http.StatusOK {
+				return fmt.Sprintf("%s#connect=%d", site, port)
+			}
+		}
+	}
+	return fmt.Sprintf("http://localhost:%d", port)
+}
+
 func alreadyRunning(port int) bool {
 	cl := http.Client{Timeout: time.Second}
 	r, err := cl.Get(fmt.Sprintf("http://127.0.0.1:%d/whoami", port))
@@ -332,6 +348,7 @@ func main() {
 	port := flag.Int("port", 8642, "web page port")
 	simAddr := flag.String("sim", "", "SimConnect host:port (default: the simulator on this PC)")
 	noBrowser := flag.Bool("no-browser", false, "don't open the web page on start")
+	local := flag.Bool("local", false, "open the page from this PC instead of the web site")
 	flag.Parse()
 
 	var ln net.Listener
@@ -343,7 +360,7 @@ func main() {
 		}
 		if alreadyRunning(p) {
 			fmt.Println("Sim Remote is already running. Opening its page.")
-			openBrowser(fmt.Sprintf("http://localhost:%d", p))
+			openBrowser(startPage(sitePage, p, *local))
 			time.Sleep(2 * time.Second)
 			return
 		}
@@ -358,7 +375,8 @@ func main() {
 	s.sim = &Sim{addr: *simAddr, landings: loadLandings(), onError: func(e string) { s.broadcast(msg{"t": "err", "msg": e}) }}
 
 	fmt.Printf("\n  SIM REMOTE %s\n\n", version)
-	fmt.Printf("  On this PC:          http://localhost:%d\n", *port)
+	fmt.Printf("  On this PC:          %s\n", sitePage)
+	fmt.Printf("  Without internet:    http://localhost:%d\n", *port)
 	for _, ip := range lanIPs() {
 		fmt.Printf("  On a phone/tablet:   http://%s:%d\n", ip, *port)
 	}
@@ -388,7 +406,7 @@ func main() {
 		}
 	})
 	if !*noBrowser {
-		openBrowser(fmt.Sprintf("http://localhost:%d", *port))
+		go func() { openBrowser(startPage(sitePage, *port, *local)) }()
 	}
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Println(srv.Serve(ln))
