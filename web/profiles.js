@@ -72,7 +72,8 @@ Cessna 404 Titan|piston|cmp|\\bc? ?404|titan|C404
 Beechcraft Baron G58|piston|cmp|baron|\\bg ?58|BE58
 Beechcraft Bonanza G36|piston|cmp|bonanza|\\bg ?36|BE36
 Cirrus SR22|piston|m|\\bsr ?22|SR22 S22T
-Diamond DA40 NG and TDI|piston||\\bda ?40|DA40
+Diamond DA40 TDI|piston||\\bda ?40.*tdi|
+Diamond DA40 NG|piston||\\bda ?40|DA40
 Diamond DA62|piston||\\bda ?62|DA62
 Diamond DV20 Katana|piston|px|\\bdv ?20|katana|DV20
 Tecnam P2006T|piston|cp|p ?2006|P06T
@@ -121,8 +122,8 @@ Joby S4|evtol|x|joby|
 Jetson One|evtol|x|jetson|
 Volocopter VoloCity|evtol|x|volo|
 Powrachute Sky Rascal|piston|x|powrachute|rascal|
-Hot air balloon|balloon|x|balloon|BALL
-Airship|airship|x|airship|blimp|zeppelin|goodyear|SHIP
+Hot air balloon|balloon|x|balloon|fly ?doo|BALL
+Airship|airship|x|airship|sky ?ship|blimp|zeppelin|goodyear|SHIP
 `.trim().split('\n').map(l => {
   // The pattern itself may contain "|", so take fields from both ends.
   const f = l.split('|');

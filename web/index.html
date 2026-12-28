@@ -292,7 +292,7 @@ const fuelTxt=el('div','read');
   const hz=$('#hz',f);watch.push(()=>hz.setAttribute('transform',`rotate(${D.bank||0}) translate(0 ${-(D.pitch||0)*3})`));
   $('#thr',f).append(when(lever({label:'Throttle',read:()=>D.thr1,write:v=>ev('THROTTLE_SET',v*163.83)}),()=>P.kind!=='heli'&&D.engines!==0),
     when(lever({label:'Collective',read:()=>D.collective,write:v=>ev('AXIS_COLLECTIVE_SET',v*327.66-16383)}),()=>P.kind==='heli'),
-    when(lever({label:'Airbrakes',read:()=>D.spoiler,write:v=>ev('SPOILERS_SET',v*163.83)}),()=>P.kind!=='heli'&&D.engines===0));
+    when(lever({label:'Airbrakes',read:()=>D.spoiler,write:v=>ev('SPOILERS_SET',v*163.83)}),()=>!['heli','balloon'].includes(P.kind)&&D.engines===0));
   const pct=v=>Math.abs(v)<.005?'Centre':num(Math.abs(v)*100)+'% '+(v<0?'left':'right');
   $('#rud',f).append(lever({label:'Rudder and nosewheel',min:-1,max:1,horiz:true,spring:true,read:()=>D.rudder,write:v=>axis('rudder',v),fmt:pct}));
   const brake=el('button','k','Hold to brake');brake.type='button';let bt;
@@ -416,11 +416,7 @@ tab('Lights',grid(...[['Navigation','TOGGLE_NAV_LIGHTS','lNav'],['Beacon','TOGGL
 
 { const i=el('input','find');i.id='find';i.type='search';i.placeholder='Search, such as fuel pump';i.setAttribute('aria-label','Search cockpit controls');i.oninput=()=>{more=60;drawCtls()};
   const n=el('p'),l=el('div','cols');n.id='cn';l.id='ctls';const m=key('Show more',{do:()=>{more+=120;drawCtls()}});m.id='more';m.style.marginTop='14px';
-  // A text file of every control's real name, for building a panel for this aircraft.
-  const sv=key('Save control list',{do:()=>{if(!ctls.length)return toast('No cockpit controls to save yet.');
-    const t=['Aircraft: '+title,'Profile: '+P.name,'Type: '+pkey,'Controls: '+ctls.length,'',...ctls.map(c=>c.n+' = '+(V[c.h]??'?'))].join('\r\n');
-    const a=el('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='controls '+(title||'aircraft').replace(/[^\w.-]+/g,' ').trim()+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}});sv.style.marginTop='14px';
-  tab('Cockpit',i,n,l,m,sv);
+  tab('Cockpit',i,n,l,m);
 }
 
 { const f=el('form','raw');f.innerHTML='<input id="c-n" placeholder="Command, such as FLAPS_2" aria-label="Command name" autocapitalize="characters" autocomplete="off" spellcheck="false"><input id="c-v" type="number" step="1" placeholder="Value" aria-label="Value"><button class="k">Send</button><button class="k" type="button" id="c-s">Save as button</button>';
@@ -447,8 +443,9 @@ when(tabs['Autopilot'].b,()=>!has('x'));when(tabs['Engines & power'].b,()=>D.eng
   if(m)$('#dl').href=`https://github.com/${m[1]}/${repo}/releases/latest/download/SimRemote.exe`;
   $('#home').hidden=false;$('#fa').value=store.get('addr','');$('#fp').value=store.get('addrpin','');
   const openDemo=n=>{demo?.stop();const old=ws;ws=null;old?.close();demo=null;letGo();$('#demop').value=n;$('#home').hidden=true;$('#demobar').hidden=false;demo=startDemo(n,LAMPS,handle)};
-  for(const n in DEMO_PLANES)$('#demop').append(el('option','',n));
-  $('#try').onclick=()=>{openDemo(Object.keys(DEMO_PLANES)[0]);show('Fly')};$('#demop').onchange=e=>openDemo(e.target.value);
+  for(const [t,...k] of [['Airliners and transports','airliner'],['Jets','jet'],['Turboprops','turboprop'],['Propeller planes','piston'],['Helicopters','heli'],['Gliders','glider'],['Electric air taxis','evtol'],['Balloon and airship','balloon','airship']]){
+    const g=el('optgroup');g.label=t;PROFILES.filter(p=>k.includes(p.kind)).map(p=>p.name).sort().forEach(n=>g.append(el('option','',n)));$('#demop').append(g)}
+  $('#try').onclick=()=>{openDemo('Cessna 172 Skyhawk');show('Fly')};$('#demop').onchange=e=>openDemo(e.target.value);
   $('#demox').onclick=()=>{letGo();demo.stop();demo=null;D={};live=false;$('#demobar').hidden=true;$('#home').hidden=false;status({off:true});if(store.get('here',false))connect()};
   $('#here').onclick=()=>{store.set('here',true);$('#hmsg').textContent='Looking for Sim Remote…';tries=0;port=8642;connect()};
   $('#far').onsubmit=e=>{e.preventDefault();const a=$('#fa').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,''),q=$('#fp').value.trim();

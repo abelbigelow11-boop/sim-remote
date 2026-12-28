@@ -23,6 +23,18 @@ test('titles in the style the sim uses', () => {
   };
   for (const k in t) assert.equal(findProfile(k)?.name, t[k], k);
 });
+test('balloon, airship and DA40 titles', () => {
+  for (const [k, v] of [['FlyDoo', 'Hot air balloon'], ['Skyship 600', 'Airship'], ['DA40 TDI Asobo', 'Diamond DA40 TDI'], ['DA40-NG Asobo', 'Diamond DA40 NG']]) assert.equal(findProfile(k)?.name, v, k);
+});
+test('every aircraft has a working example', () => {
+  const { DEMO_PLANES, startDemo } = require('../web/demo.js'); global.findProfile = findProfile;
+  assert.deepEqual(Object.keys(DEMO_PLANES).sort(), PROFILES.map(p => p.name).sort());
+  for (const name in DEMO_PLANES) {
+    let last; const demo = startDemo(name, {}, m => { if (m.t === 'data') last = m.d; }); demo.stop();
+    for (const k in last) assert.ok(Number.isFinite(last[k]), `${name} ${k}=${last[k]}`);
+    assert.equal(last.stall, 0, name);
+  }
+});
 test('unknown aircraft get no named profile, then a fitting basic one', () => {
   for (const s of ['', 'Mooney M20R Ovation', 'Piper PA-28 Arrow III', 'BAe 146-300', 'Concorde', 'PMDG 777-300ER', 'Fenix Something', 'Passengers', 'Vans RV-14'])
     assert.equal(findProfile(s, ''), null, s);
