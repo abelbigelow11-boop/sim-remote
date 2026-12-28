@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#33434c">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Sim Remote</title>
+<style>
+:root{color-scheme:dark;--panel:#4d626d;--deep:#33434c;--key:#1d262b;--edge:#82969f;--ink:#f4f8f9;--soft:#ccd8dd;--on:#69e594;--set:#7fdcf5;--warn:#ff8a70}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--panel);color:var(--ink);font:16px/1.4 Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+:focus-visible{outline:3px solid var(--set);outline-offset:2px}
+[hidden]{display:none!important}
+
+header{background:var(--deep);padding:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+#status{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--soft)}
+#status b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--warn);flex:none}
+#dot.ok{background:var(--on)}
+#alarm{margin-left:auto;color:var(--warn);font-weight:700;white-space:nowrap}
+#strip{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:6px 0}
+#strip div{font-size:13px;color:var(--soft);line-height:1.15}
+#strip span{display:block;font-size:clamp(19px,5.4vw,30px);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+nav{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 10px}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:none;background:none;border:0;min-height:46px;padding:0 13px;color:var(--soft);border-bottom:4px solid transparent}
+nav button[aria-selected=true]{color:var(--ink);background:var(--panel);border-bottom-color:var(--set);border-radius:8px 8px 0 0}
+
+main{flex:1;overflow-y:auto;padding:16px max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+main>section{max-width:1100px;margin:auto}
+h2{font-size:18px;font-weight:600;margin:24px 0 10px}
+section>h2:first-child{margin-top:0}
+p{margin:8px 0;max-width:65ch;color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.k{background:var(--key);border:1px solid var(--edge);border-radius:7px;min-height:58px;padding:8px 10px;text-align:center;line-height:1.15;position:relative}
+.k:active,.k.held{background:#0c1114}
+.k.lamp{padding-top:18px}
+.k.lamp::before{content:"";position:absolute;top:9px;left:30%;right:30%;height:4px;border-radius:2px;background:#4a5960}
+.k.on{color:var(--on)}.k.on::before{background:var(--on)!important}
+.k small{display:block;font-size:13px;color:var(--soft)}
+
+.sel{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}
+.dial{background:var(--deep);border-radius:10px;padding:10px}
+.dial label{font-size:14px;color:var(--soft);display:block}
+.dial input,.freq input{width:100%;background:var(--key);border:1px solid var(--edge);border-radius:6px;color:var(--set);font-size:30px;text-align:center;padding:4px;font-variant-numeric:tabular-nums}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.steps .k{min-height:46px;padding:4px}
+
+#fly{display:grid;gap:16px;grid-template-columns:1fr 74px;grid-template-areas:"hor thr" "pad thr" "rud rud" "btn btn"}
+#hor{grid-area:hor;width:100%;height:clamp(110px,20vh,220px);border-radius:10px;display:block;background:#3d8fc4}
+#padw{grid-area:pad}
+#pad{width:100%;height:clamp(230px,38vh,420px);background:var(--deep);border:1px solid var(--edge);border-radius:14px;position:relative;touch-action:none;cursor:grab;background-image:linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel));background-size:1px 100%,100% 1px;background-position:center;background-repeat:no-repeat}
+#knob{position:absolute;width:66px;height:66px;margin:-33px;left:50%;top:50%;border-radius:50%;background:var(--ink);box-shadow:0 5px 0 #0c1114;pointer-events:none}
+#pad i{position:absolute;font-style:normal;font-size:13px;color:var(--soft);pointer-events:none}
+#thr{grid-area:thr;display:flex}#rud{grid-area:rud}
+#btn{grid-area:btn}
+@media(min-width:760px){#fly{grid-template-columns:1fr 1.3fr 90px;grid-template-areas:"hor pad thr" "btn pad thr" "btn rud rud";grid-template-rows:auto 1fr auto}#hor{height:220px}#pad{height:100%;min-height:380px}}
+
+.lev{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;font-size:14px}
+.lev .tr{position:relative;background:var(--key);border:1px solid var(--edge);border-radius:9px;touch-action:none;cursor:grab;width:62px;flex:1;min-height:210px}
+.lev .hd{position:absolute;background:var(--ink);border-radius:6px;pointer-events:none;left:4px;right:4px;height:32px;margin-bottom:-16px;box-shadow:0 4px 0 #0c1114}
+.lev.h .tr{width:100%;height:54px;min-height:54px;flex:none}
+.lev.h .hd{top:4px;bottom:8px;height:auto;width:34px;right:auto;margin:0 0 0 -17px}
+.lev output{color:var(--set);font-variant-numeric:tabular-nums}
+.levs{display:flex;gap:14px;flex-wrap:wrap}.levs .lev{width:74px}
+
+.gears{display:flex;gap:10px;margin-bottom:10px}
+.gears span{flex:1;max-width:120px;text-align:center;background:var(--key);border-radius:7px;padding:9px 4px;color:#93a3aa}
+.gears .dn{color:var(--on)}.gears .mv{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row>.k{flex:1 1 90px}
+.read{font-size:20px;color:var(--set);flex:1 1 100%}
+.freq{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end;background:var(--deep);border-radius:10px;padding:10px;margin-bottom:10px}
+.freq div{font-size:14px;color:var(--soft)}
+.freq b{display:block;color:var(--on);font-size:clamp(22px,6.5vw,30px);line-height:44px;font-weight:400;font-variant-numeric:tabular-nums}
+.freq input{font-size:clamp(20px,6vw,28px)}.freq .k{min-height:46px}
+table{border-collapse:collapse;width:100%;max-width:640px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--edge);font-weight:400}th{color:var(--soft);font-size:14px}
+form.raw{display:flex;flex-wrap:wrap;gap:10px}
+form.raw input{background:var(--key);border:1px solid var(--edge);border-radius:7px;padding:10px;min-height:50px;flex:3 1 220px}
+form.raw input[type=number]{flex:1 1 90px}form.raw .k{min-height:50px}
+#qr{width:220px;max-width:100%;border-radius:10px;display:block;margin:12px 0}
+code{color:var(--set);font:inherit;font-size:20px;overflow-wrap:anywhere}
+label.opt{display:flex;gap:10px;align-items:center;min-height:44px}label.opt input{width:22px;height:22px;accent-color:var(--set)}
+#toast{position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));margin:auto;max-width:520px;background:#0c1114;border:1px solid var(--warn);border-radius:9px;padding:12px 14px;pointer-events:none;z-index:9}
+#lock{position:fixed;inset:0;background:var(--panel);display:grid;place-content:center;padding:24px;z-index:8;text-align:center}
+#lock h1{font-size:32px;line-height:1.05;margin:0}
+#lock input{font-size:34px;width:210px;text-align:center;letter-spacing:.15em;background:var(--key);border:1px solid var(--edge);border-radius:8px;padding:8px;margin:10px auto;display:block;color:var(--set)}
+#lock .k{width:210px;margin:auto}
+.ctl{display:grid;grid-template-columns:44px 1fr 46px 76px 46px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--edge)}
+.ctl .k{min-height:44px;padding:4px}.ctl span{overflow-wrap:anywhere;line-height:1.2}
+.ctl input{width:100%;min-height:44px;background:var(--key);border:1px solid var(--edge);border-radius:6px;text-align:center;color:var(--set);padding:4px}
+.ctl .pin[aria-pressed=true]{color:var(--set)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:0 28px}
+select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--key);border:1px solid var(--edge);border-radius:7px;padding:8px 12px;color:var(--ink);font:inherit;display:block}
+#pname{font-size:clamp(24px,6vw,34px);line-height:1.05;margin:0 0 4px;font-weight:600}
+.specs{display:flex;flex-wrap:wrap;gap:8px 26px;margin:12px 0}.specs div{font-size:14px;color:var(--soft)}.specs b{display:block;font-size:22px;color:var(--ink);font-weight:400}
+</style>
+</head>
+<body>
+<header>
+  <div id="status"><span id="dot"></span><b id="stxt">Connecting to Sim Remote…</b><span id="alarm" role="alert"></span></div>
+  <div id="strip"></div>
+  <nav role="tablist" id="tabs"></nav>
+</header>
+<main id="main"></main>
+<div id="toast" role="status" hidden></div>
+<form id="lock" hidden><h1>Enter the PIN</h1><p id="lockmsg">It is shown in the Sim Remote window on your PC.</p><input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN"><button class="k">Connect</button></form>
+<script src="profiles.js"></script>
+<script>{
+const $=(s,r=document)=>r.querySelector(s), main=$('#main');
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const store={get:(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}},set:(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}}};
+let D={},live=false,ws,pin=store.get('pin','');
+const watch=[];                       // functions run on every data update
+const num=(v,d=0)=>v==null?'–':v.toFixed(d).replace(/^-(0(\.0+)?)$/,'$1');
+const hdg=v=>v==null?'–':String((Math.round(v)%360+360)%360||360).padStart(3,'0');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// ---- connection
+const raw=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else toast('Not connected to Sim Remote.')};
+const ev=(n,v=0)=>raw({t:'ev',n,v:Math.round(v)});
+const axis=(n,v)=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:'axis',n,v:Math.round(v*1000)/1000}))};
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000)}
+{const m=location.hash.match(/pin=(\d{6})/);if(m){pin=m[1];store.set('pin',pin);history.replaceState(null,'',location.pathname)}}
+let lastMsg=0,locked=false;
+function connect(){
+  const sock=ws=new WebSocket(`ws://${location.host}/ws?pin=${encodeURIComponent(pin)}`);
+  lastMsg=Date.now();
+  sock.onmessage=e=>{lastMsg=Date.now();const m=JSON.parse(e.data);
+    if(m.t==='data'){D=m.d||{};live=m.on;status(m);pick(m);if(m.c)for(const k in m.c){V[k]=m.c[k];(rows[k]||[]).forEach(f=>f())}for(const f of watch)f()}
+    else if(m.t==='cockpit'){ctls=m.list||[];V={};for(const c of ctls)V[c.h]=c.v;drawCtls()}
+    else if(m.t==='err')toast(m.msg);
+    else if(m.t==='info')showInfo(m);
+    else if(m.t==='auth'){locked=true;$('#lock').hidden=false;$('#lockmsg').textContent={needed:'It is shown in the Sim Remote window on your PC.',wrong:'That PIN is not right. Check the Sim Remote window on your PC.',locked:'Too many wrong PINs. Wait a minute, then try again.'}[m.why];$('#pin').focus()}};
+  sock.onclose=()=>{if(ws!==sock)return;D={};live=false;status({off:true});for(const f of watch)f();if(!locked)setTimeout(connect,1500)};
+}
+setInterval(()=>{if(ws?.readyState!==1)return;ws.send('{"t":"ping"}');if(Date.now()-lastMsg>5000)ws.close()},1000);
+$('#lock').onsubmit=e=>{e.preventDefault();pin=$('#pin').value.trim();store.set('pin',pin);locked=false;$('#lock').hidden=true;connect()};
+function status(m){
+  $('#dot').className=live?'ok':'';
+  $('#stxt').textContent=m.off?'Sim Remote is not reachable. Retrying…':!live?'Waiting for Flight Simulator…':(m.plane||m.sim||'Connected');
+  $('#alarm').textContent=!live?'':D.stall?'STALL':D.overspeed?'OVERSPEED':m.paused?'Paused':'';
+}
+
+// ---- building blocks
+function key(label,opt){           // {ev,val,lamp,small,hold}
+  const b=el('button','k'+(opt.lamp?' lamp':''),label);b.type='button';
+  if(opt.lamp){watch.push(()=>{const on=!!D[opt.lamp];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})}
+  if(opt.repeat){let t;const stop=()=>{clearTimeout(t);clearInterval(t)};
+    const go=()=>{opt.do()};
+    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);go();t=setTimeout(()=>{t=setInterval(go,110)},400)};
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=stop;
+    b.onclick=e=>{if(e.detail===0)go()}}     // keyboard
+  else b.onclick=()=>opt.do?opt.do():ev(opt.ev,opt.val||0);
+  return b}
+const grid=(...k)=>{const g=el('div','grid');g.append(...k);return g};
+const h=t=>el('h2','',t);
+function lever({label,read,write,min=0,max=100,horiz,spring,fmt=v=>num(v)+'%'}){
+  const w=el('div','lev'+(horiz?' h':'')),out=el('output'),tr=el('div','tr'),hd=el('div','hd');
+  tr.append(hd);w.append(el('span','',label),tr,out);
+  tr.tabIndex=0;tr.setAttribute('role','slider');tr.setAttribute('aria-label',label);tr.setAttribute('aria-valuemin',min);tr.setAttribute('aria-valuemax',max);
+  let v=spring?0:min,busy=0,down=false,rep;
+  const paint=()=>{const f=(clamp(v,min,max)-min)/(max-min),pos=horiz?`calc(21px + (100% - 42px)*${f})`:`calc(20px + (100% - 40px)*${f})`;hd.style[horiz?'left':'bottom']=pos;out.textContent=fmt(v);tr.setAttribute('aria-valuenow',Math.round(v*100)/100)};
+  let last=0,tm;const send=now=>{busy=Date.now()+900;clearTimeout(tm);if(now||Date.now()-last>45){last=Date.now();write(v)}else tm=setTimeout(()=>{last=Date.now();write(v)},50)};
+  const at=e=>{const r=tr.getBoundingClientRect(),f=horiz?(e.clientX-r.left-21)/(r.width-42):(r.bottom-20-e.clientY)/(r.height-40);v=min+clamp(f,0,1)*(max-min);paint();send()};
+  tr.onpointerdown=e=>{tr.setPointerCapture(e.pointerId);down=true;at(e);if(spring)rep=setInterval(()=>write(v),60)};
+  tr.onpointermove=e=>{if(down)at(e)};
+  const up=()=>{if(!down)return;down=false;clearInterval(rep);if(spring)v=0;paint();send(true)};
+  tr.onpointerup=tr.onpointercancel=tr.onlostpointercapture=up;releases.push(up);
+  tr.onkeydown=e=>{const s={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!s||spring)return;e.preventDefault();v=clamp(v+s*(max-min)/50,min,max);paint();send()};
+  watch.push(()=>{if(!down&&Date.now()>busy&&read){const x=read();v=x??(spring?0:min);paint()}});
+  paint();return w}
+const releases=[];
+const letGo=()=>releases.forEach(f=>f());
+addEventListener('blur',letGo);document.addEventListener('visibilitychange',()=>{if(document.hidden)letGo()});
+
+// a number you can step or type; sends an event with the new value
+function dial({label,id,read,write,steps,fmt=num,min,max,wrap}){
+  const w=el('div','dial'),l=el('label','',label),i=el('input'),s=el('div','steps');let v=null,busy=0;
+  i.id=id;l.htmlFor=id;i.inputMode=min<0?'text':'numeric';i.autocomplete='off';
+  const set=x=>{v=wrap?((x%360)+360)%360:clamp(x,min,max);busy=Date.now()+1200;i.value=fmt(v);write(v)};
+  i.onfocus=()=>i.select();
+  i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
+  i.onchange=()=>{const x=parseFloat(i.value.replace(',','.'));if(isNaN(x))i.value=fmt(v);else set(x)};
+  for(const d of steps)s.append(key((d>0?'+':'−')+Math.abs(d),{repeat:true,do:()=>{if(v==null)return toast('Waiting for Flight Simulator.');const a=Math.abs(d);set((d>0?Math.floor(v/a+1e-6):Math.ceil(v/a-1e-6))*a+d)}}));
+  watch.push(()=>{if(Date.now()>busy&&document.activeElement!==i){v=read()??null;i.value=fmt(v)}});
+  w.append(l,i,s);return w}
+
+// ---- aircraft profile
+let P=basicProfile({},''),pkey='',title='',ctls=[],V={},rows={};
+const hooks=[];                       // run when the profile changes
+const when=(e,f)=>{hooks.push(()=>e.hidden=!f());return e};
+const has=(...c)=>c.some(x=>P.f.includes(x));
+const over=store.get('over',{});
+function pick(m){
+  const k=[m.plane,m.atc,m.cat,over[m.plane],D.engines,D.engType,D.tail,D.apOk].concat(D.gearR,D.flapOk).join('|');
+  if(k===pkey||(!m.plane&&pkey))return;pkey=k;title=m.plane||'';
+  P=(over[title]!=='basic'&&findProfile(title,m.atc,over[title]))||basicProfile(D,m.cat);
+  applyProfile()}
+function applyProfile(){hooks.forEach(f=>f());drawCtls();if(cur&&tabs[cur].b.hidden)show('This plane')}
+const DETENTS={'Boeing 737 MAX 8':'Up 1 2 5 10 15 25 30 40','Boeing 747':'Up 1 5 10 20 25 30','Boeing 787-10 Dreamliner':'Up 1 5 10 15 17 18 20 25 30','Airbus A3':'0 1 2 3 Full','Cessna 172 Skyhawk':'Up 10° 20° 30°'};
+function flapPos(){if(D.flaps==null)return'–';const k=Object.keys(DETENTS).find(k=>P.name.startsWith(k)),l=k?DETENTS[k].split(' '):[];
+  return l.length-1===D.flapsN?l[D.flaps]:`${num(D.flaps)} of ${num(D.flapsN)}`}
+
+// one of the aircraft's own cockpit controls
+const pretty=n=>{const t=n.replace(/_/g,' ').trim().toLowerCase();return t[0].toUpperCase()+t.slice(1)};
+const pinKey=()=>P.basic?title:P.name,pins=store.get('pins',{});
+function ctl(c){const w=el('div','ctl'),i=el('input'),pin=el('button','k pin','★'),nm=el('span','',pretty(c.n));nm.title=c.n;
+  const on=()=>(pins[pinKey()]||[]).includes(c.n);pin.type='button';pin.setAttribute('aria-pressed',on());pin.setAttribute('aria-label','Pin '+pretty(c.n)+' to This plane');
+  pin.onclick=()=>{const l=pins[pinKey()]||[];pins[pinKey()]=on()?l.filter(x=>x!==c.n):[...l,c.n];store.set('pins',pins);drawCtls()};
+  i.setAttribute('aria-label',pretty(c.n));i.autocomplete='off';i.onfocus=()=>i.select();i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
+  const set=v=>{V[c.h]=v;raw({t:'in',h:c.h,v});paint()},paint=()=>{if(document.activeElement!==i)i.value=V[c.h]==null?'–':+V[c.h].toFixed(3)};
+  i.onchange=()=>{const v=parseFloat(i.value.replace(',','.'));isNaN(v)?paint():set(v)};
+  (rows[c.h]??=[]).push(paint);
+  const bump=(t,d)=>{const b=key(t,{repeat:true,do:()=>set((V[c.h]||0)+d)});b.setAttribute('aria-label',pretty(c.n)+(d>0?' up':' down'));return b};
+  w.append(pin,nm,bump('−',-1),i,bump('+',1));paint();return w}
+const KEEN={airliner:/auto_?brake|seat_?belt|efis|minimums|managed|speed_?brake/i,heli:/governor|rotor|clutch|hoist|sling|cargo/i,glider:/air_?brake|ballast|tow|canopy|engine/i,balloon:/burner|vent|parachute|valve|pilot_light/i,airship:/ballast|valve|mast|vector/i,evtol:/mode|hover|transition|vertical/i,piston:/magneto|primer|cowl|fuel_?sel|carb/i,turboprop:/inertial|condition|ignition|feather|sync/i,jet:/ignition|speed_?brake|yaw|canopy/i};
+const keen=n=>KEEN[P.kind]?.test(n)||has('f')&&/drop|scoop|hopper|water|retard/i.test(n)||has('h')&&/hook|fold|canopy|launch_?bar/i.test(n);
+let more=60,cur='';
+function drawCtls(){rows={};
+  const mine=pins[pinKey()]||[],a=ctls.filter(c=>mine.includes(c.n)),b=ctls.filter(c=>!mine.includes(c.n)&&keen(c.n)).slice(0,14);
+  $('#mine').replaceChildren(...a.map(ctl));$('#mineh').hidden=!a.length;
+  $('#keen').replaceChildren(...b.map(ctl));$('#keenh').hidden=!b.length;
+  const q=$('#find').value.trim().toLowerCase().split(/\s+/),hit=ctls.filter(c=>q.every(w=>pretty(c.n).toLowerCase().includes(w)));
+  $('#ctls').replaceChildren(...hit.slice(0,more).map(ctl));$('#more').hidden=hit.length<=more;
+  $('#cn').textContent=!live?'Waiting for Flight Simulator.':!ctls.length?'This aircraft hasn’t listed any cockpit controls yet. That can take a minute after loading; some aircraft don’t share them.':hit.length?`${hit.length} of ${ctls.length} controls. Use the star to pin one to the This plane tab.`:'No control matches that search.'}
+
+// ---- top strip
+for(const [n,f] of [['Speed kt',()=>num(D.ias)],['Altitude ft',()=>num(D.alt)],['Heading',()=>hdg(D.hdg)],['Climb ft/min',()=>num(D.vs==null?null:Math.round(D.vs/10)*10)],['Ground kt',()=>num(D.gs)]]){
+  const d=el('div','',n),s=el('span','','–');d.prepend(s);$('#strip').append(d);watch.push(()=>s.textContent=f())}
+
+// ---- tabs
+const tabs={};
+function tab(name,...kids){const s=el('section');s.id='t-'+name.toLowerCase().replace(/\W+/g,'-');s.setAttribute('role','tabpanel');s.append(...kids);s.hidden=true;main.append(s);
+  const b=el('button','',name);b.setAttribute('role','tab');b.onclick=()=>show(name);$('#tabs').append(b);tabs[name]={s,b};return s}
+function show(name){letGo();if(!tabs[name]||tabs[name].b.hidden)name='Fly';cur=name;for(const k in tabs){tabs[k].s.hidden=k!==name;tabs[k].b.setAttribute('aria-selected',k===name)}tabs[name].b.scrollIntoView({inline:'center',block:'nearest'});main.scrollTop=0;store.set('tab',name)}
+
+const gearLights=()=>{const g=el('div','gears');for(const [k,n] of [['gearL','Left'],['gearN','Nose'],['gearRt','Right']]){const s=el('span','',n);g.append(s);watch.push(()=>{const p=D[k];s.className=p>=99?'dn':p>1?'mv':'';s.title=p>=99?'Down':p>1?'Moving':'Up'})}return g};
+const fuelTxt=el('div','read');
+
+{ // Fly
+  const f=el('div');f.id='fly';
+  f.innerHTML=`<svg id="hor" viewBox="-150 -70 300 140" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Attitude indicator"><g id="hz"><rect x="-900" y="-900" width="1800" height="900" fill="#3d8fc4"/><rect x="-900" width="1800" height="900" fill="#7a5a3c"/><path d="M-900 0H900M-25-30H25M-25 30H25M-40-60H40M-40 60H40M-12-15H12M-12 15H12" stroke="#fff" stroke-width="1.6"/></g><path d="M-62 0H-24V9M62 0H24V9" fill="none" stroke="#1d262b" stroke-width="7"/><path d="M-62 0H-24V9M62 0H24V9M-2 0H2" fill="none" stroke="#fff" stroke-width="3.5"/></svg><div id="padw"><div id="pad" aria-label="Flight stick. Drag to steer."><i style="left:10px;top:8px" id="pt"></i><i style="left:10px;bottom:8px" id="pb"></i><div id="knob"></div></div></div><div id="thr"></div><div id="rud"></div><div id="btn"></div>`;
+  tab('Fly',f);
+  const hz=$('#hz',f);watch.push(()=>hz.setAttribute('transform',`rotate(${D.bank||0}) translate(0 ${-(D.pitch||0)*3})`));
+  $('#thr',f).append(when(lever({label:'Throttle',read:()=>D.thr1,write:v=>ev('THROTTLE_SET',v*163.83)}),()=>P.kind!=='heli'&&D.engines!==0),
+    when(lever({label:'Collective',read:()=>D.collective,write:v=>ev('AXIS_COLLECTIVE_SET',v*327.66-16383)}),()=>P.kind==='heli'),
+    when(lever({label:'Airbrakes',read:()=>D.spoiler,write:v=>ev('SPOILERS_SET',v*163.83)}),()=>P.kind!=='heli'&&D.engines===0));
+  const pct=v=>Math.abs(v)<.005?'Centre':num(Math.abs(v)*100)+'% '+(v<0?'left':'right');
+  $('#rud',f).append(lever({label:'Rudder and nosewheel',min:-1,max:1,horiz:true,spring:true,read:()=>D.rudder,write:v=>axis('rudder',v),fmt:pct}));
+  const brake=el('button','k','Hold to brake');brake.type='button';let bt;
+  const boff=()=>{if(!bt)return;clearInterval(bt);bt=0;brake.classList.remove('held');axis('brakeL',0);axis('brakeR',0)};
+  const bon=()=>{if(bt)return;const go=()=>{axis('brakeL',1);axis('brakeR',1)};go();bt=setInterval(go,60);brake.classList.add('held')};
+  brake.onpointerdown=e=>{brake.setPointerCapture(e.pointerId);bon()};brake.onpointerup=brake.onpointercancel=brake.onlostpointercapture=boff;
+  brake.onkeydown=e=>{if(e.key===' '&&!e.repeat)bon()};brake.onkeyup=boff;brake.oncontextmenu=e=>e.preventDefault();releases.push(boff);
+  const flapTxt=el('small');watch.push(()=>flapTxt.textContent=D.flaps==null?'':flapPos());
+  const fd=key('Flaps down',{ev:'FLAPS_INCR'});fd.append(flapTxt);
+  const g=key('Landing gear',{ev:'GEAR_TOGGLE',lamp:'gear'}),gs=el('small');g.append(gs);watch.push(()=>gs.textContent=D.gear==null?'':D.gear?'Down':'Up');when(g,()=>D.gearR!==0);
+  const fc=(k,t)=>when(k,t);const noHeli=()=>P.kind!=='heli'&&D.flapOk!==0;
+  $('#btn',f).append(grid(brake,key('Parking brake',{ev:'PARKING_BRAKES',lamp:'park'}),g,fc(key('Autopilot',{ev:'AP_MASTER',lamp:'ap'}),()=>!has('x')),fc(key('Flaps up',{ev:'FLAPS_DECR'}),noHeli),fc(fd,noHeli),key('Trim nose down',{repeat:true,do:()=>ev('ELEV_TRIM_DN')}),key('Trim nose up',{repeat:true,do:()=>ev('ELEV_TRIM_UP')})));
+  // stick
+  const pad=$('#pad',f),knob=$('#knob',f);let x=0,y=0,down=false,rep;
+  const lab=()=>{const inv=opts.inv;$('#pt',f).textContent=inv?'Nose up':'Nose down';$('#pb',f).textContent=inv?'Nose down':'Nose up'};
+  const paint=()=>{knob.style.left=50+x*40+'%';knob.style.top=50+y*40+'%'};
+  const curve=v=>v*(opts.soft?.35+.65*v*v:1);
+  const send=()=>{axis('aileron',curve(x));axis('elevator',curve(y)*(opts.inv?-1:1))};
+  const at=e=>{const r=pad.getBoundingClientRect();x=clamp((e.clientX-r.left-r.width/2)/(r.width*.4),-1,1);y=clamp((e.clientY-r.top-r.height/2)/(r.height*.4),-1,1);paint()};
+  pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);down=true;at(e);send();rep=setInterval(send,40)};
+  pad.onpointermove=e=>{if(down)at(e)};
+  const up=()=>{if(!down)return;down=false;clearInterval(rep);x=y=0;paint();send()};
+  pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=up;releases.push(up);
+  var opts=store.get('opts',{inv:false,soft:true});var relabel=lab;
+}
+relabel();
+
+{ // This plane
+  const n=el('h2');n.id='pname';const sub=el('p'),sp=el('div','specs');
+  const SP=[['Stall, landing flaps','vs0'],['Stall, clean','vs1'],['Lift off','vrot'],['Climb','vclimb'],['Cruise','vcruise']].map(([l,k])=>{const d=el('div','',l),b=el('b');d.prepend(b);sp.append(d);watch.push(()=>{d.hidden=!(D[k]>5);b.textContent=num(D[k])+' kt'});return d});
+  const ro=el('div','','Rotor'),rb=el('b');ro.prepend(rb);sp.append(ro);watch.push(()=>{ro.hidden=P.kind!=='heli';rb.textContent=num(D.rotor)+'%'});
+  hooks.push(()=>{n.textContent=!title?'No aircraft yet':P.basic?title:P.name;sub.textContent=!title?'Load into a flight and its profile appears here.':P.basic?'Basic profile. The layout follows what this aircraft reports about itself.':`Profile picked automatically from “${title}”.`;
+    sel.value=over[title]||''});
+  const sel=el('select');sel.id='prof';sel.setAttribute('aria-label','Profile');
+  for(const [v,t] of [['','Choose automatically'],['basic','Basic'],...PROFILES.map(p=>[p.name,p.name]).sort((a,b)=>a[0].localeCompare(b[0]))]){const o=el('option','',t);o.value=v;sel.append(o)}
+  sel.onchange=()=>{if(!title){sel.value='';return toast('Load an aircraft first.')}over[title]=sel.value;store.set('over',over);pkey=''};
+  const kind=(...k)=>()=>k.includes(P.kind);
+  const g=grid(...[
+    [['Autothrottle arm',{ev:'AUTO_THROTTLE_ARM',lamp:'at'}],()=>has('a')],
+    [['Speed managed',{ev:'SPEED_SLOT_INDEX_SET',val:2}],()=>has('b')],[['Speed selected',{ev:'SPEED_SLOT_INDEX_SET',val:1}],()=>has('b')],
+    [['Heading managed',{ev:'HEADING_SLOT_INDEX_SET',val:2}],()=>has('b')],[['Heading selected',{ev:'HEADING_SLOT_INDEX_SET',val:1}],()=>has('b')],
+    [['Altitude managed',{ev:'ALTITUDE_SLOT_INDEX_SET',val:2}],()=>has('b')],[['Altitude selected',{ev:'ALTITUDE_SLOT_INDEX_SET',val:1}],()=>has('b')],
+    [['Autobrake up',{ev:'INCREASE_AUTOBRAKE_CONTROL'}],kind('airliner')],[['Autobrake down',{ev:'DECREASE_AUTOBRAKE_CONTROL'}],kind('airliner')],
+    [['Arm spoilers',{ev:'SPOILERS_ARM_TOGGLE',lamp:'spoilerArm'}],kind('airliner','jet')],
+    [['Seat belt sign',{ev:'CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE',lamp:'seatbelt'}],kind('airliner')],[['No smoking sign',{ev:'CABIN_NO_SMOKING_ALERT_SWITCH_TOGGLE',lamp:'smoking'}],kind('airliner')],
+    [['Reverse thrust',{ev:'THROTTLE_REVERSE_THRUST_TOGGLE'}],()=>has('r')],
+    [['Yaw damper',{ev:'YAW_DAMPER_TOGGLE',lamp:'yd'}],()=>!has('x')&&['jet','turboprop','airliner'].includes(P.kind)],
+    [['APU start',{ev:'APU_STARTER'}],()=>has('u')],[['APU off',{ev:'APU_OFF_SWITCH'}],()=>has('u')],
+    [['Cowl flaps open',{ev:'INC_COWL_FLAPS'}],()=>has('c')],[['Cowl flaps close',{ev:'DEC_COWL_FLAPS'}],()=>has('c')],
+    [['Magnetos both',{ev:'MAGNETO_BOTH'}],()=>has('m')],[['Magnetos start',{ev:'MAGNETO_START'}],()=>has('m')],[['Magnetos off',{do:()=>{if(confirm('Turn the magnetos off? This stops the engine.'))ev('MAGNETO_OFF')}}],()=>has('m')],
+    [['Carburetor heat',{ev:'ANTI_ICE_TOGGLE',lamp:'engIce'}],()=>has('m')],[['Primer',{ev:'TOGGLE_PRIMER'}],()=>has('m')],
+    [['Fuel from left',{ev:'FUEL_SELECTOR_LEFT'}],kind('piston')],[['Fuel from right',{ev:'FUEL_SELECTOR_RIGHT'}],kind('piston')],[['Fuel from both',{ev:'FUEL_SELECTOR_ALL'}],kind('piston')],
+    [['Tail wheel lock',{ev:'TOGGLE_TAILWHEEL_LOCK',lamp:'tailLock'}],()=>has('t')],
+    [['Water rudder',{ev:'TOGGLE_WATER_RUDDER',lamp:'wrudder'}],()=>has('w')],
+    [['Tail hook',{ev:'TOGGLE_TAIL_HOOK_HANDLE'}],()=>has('h')],[['Fold wings',{ev:'TOGGLE_WING_FOLD',lamp:'wingfold'}],()=>has('h')],
+    [['Rotor brake',{ev:'ROTOR_BRAKE'}],kind('heli')],[['Rotor clutch',{ev:'ROTOR_CLUTCH_SWITCH_TOGGLE'}],kind('heli')],[['Rotor governor',{ev:'ROTOR_GOV_SWITCH_TOGGLE'}],kind('heli')],
+    [['Request tow plane',{ev:'TOW_PLANE_REQUEST'}],()=>has('o')],[['Release tow rope',{ev:'TOW_PLANE_RELEASE'}],()=>has('o')],
+    [['Main door or canopy',{ev:'TOGGLE_AIRCRAFT_EXIT'}],()=>true]].map(([a,f])=>when(key(...a),f)));
+  const id=(e,i)=>{e.id=i;return e},c1=id(el('div','cols'),'mine'),c2=id(el('div','cols'),'keen');
+  tab('This plane',n,sub,sp,g,id(h('Pinned cockpit controls'),'mineh'),c1,id(h('From this cockpit'),'keenh'),c2,h('Profile'),sel);
+}
+
+tab('Autopilot',
+  grid(...[['Autopilot','AP_MASTER','ap'],['Flight director','TOGGLE_FLIGHT_DIRECTOR','fd'],['Autothrottle arm','AUTO_THROTTLE_ARM','at'],['Yaw damper','YAW_DAMPER_TOGGLE','yd']].map(([l,e,k])=>key(l,{ev:e,lamp:k}))),
+  h('Targets'),
+  (()=>{const s=el('div','sel');s.append(
+    dial({id:'d-hdg',label:'Heading (degrees)',read:()=>D.apHdgV==null?null:Math.round(D.apHdgV),write:v=>ev('HEADING_BUG_SET',v),steps:[-10,-1,1,10],fmt:hdg,wrap:true}),
+    dial({id:'d-alt',label:'Altitude (feet)',read:()=>D.apAltV,write:v=>ev('AP_ALT_VAR_SET_ENGLISH',v),steps:[-1000,-100,100,1000],min:0,max:60000}),
+    dial({id:'d-vs',label:'Climb rate (feet per minute)',read:()=>D.apVsV,write:v=>ev('AP_VS_VAR_SET_ENGLISH',v),steps:[-500,-100,100,500],min:-8000,max:8000}),
+    dial({id:'d-spd',label:'Speed (knots)',read:()=>D.apSpdV,write:v=>ev('AP_SPD_VAR_SET',v),steps:[-10,-1,1,10],min:0,max:500}));return s})(),
+  h('Modes'),
+  grid(...[['Heading','AP_HDG_HOLD','apHdg'],['Navigation','AP_NAV1_HOLD','apNav'],['Approach','AP_APR_HOLD','apApr'],['Back course','AP_BC_HOLD','apBc'],['Altitude hold','AP_ALT_HOLD','apAlt'],['Vertical speed','AP_VS_HOLD','apVs'],['Level change','FLIGHT_LEVEL_CHANGE','apFlc'],['Speed hold','AP_AIRSPEED_HOLD','apSpd'],['Wings level','AP_WING_LEVELER','apLvl'],['Follow GPS','TOGGLE_GPS_DRIVES_NAV1','gpsNav']].map(([l,e,k])=>key(l,{ev:e,lamp:k})),key('Go around',{ev:'AUTO_THROTTLE_TO_GA'}),key('Match current heading',{do:()=>D.hdg==null?toast('Waiting for Flight Simulator.'):ev('HEADING_BUG_SET',D.hdg)})));
+
+{ const gt=el('p');watch.push(()=>gt.textContent=D.gearR===0?'This aircraft has fixed gear.':'');
+  const r1=el('div','row');r1.append(key('Gear up',{ev:'GEAR_UP'}),key('Gear down',{ev:'GEAR_DOWN'}));
+  const r2=el('div','row'),ft=el('div','read');watch.push(()=>ft.textContent='Flaps '+flapPos());
+  r2.append(ft,key('Fully up',{ev:'FLAPS_UP'}),key('Up one',{ev:'FLAPS_DECR'}),key('Down one',{ev:'FLAPS_INCR'}),key('Fully down',{ev:'FLAPS_DOWN'}));
+  const trims=[['Elevator','trimE','ELEV_TRIM_DN','ELEV_TRIM_UP','Nose down','Nose up'],['Aileron','trimA','AILERON_TRIM_LEFT','AILERON_TRIM_RIGHT','Roll left','Roll right'],['Rudder','trimR','RUDDER_TRIM_LEFT','RUDDER_TRIM_RIGHT','Yaw left','Yaw right']].map(([n,k,a,b,la,lb])=>{const r=el('div','row'),t=el('div','read');r.style.marginBottom='14px';watch.push(()=>t.textContent=`${n} ${num(D[k],1)}%`);r.append(t,key(la,{repeat:true,do:()=>ev(a)}),key(lb,{repeat:true,do:()=>ev(b)}));return r});
+  tab('Gear & flaps',h('Landing gear'),gearLights(),r1,gt,h('Flaps'),r2,h('Spoilers and brakes'),
+    lever({label:'Spoilers',horiz:true,read:()=>D.spoiler,write:v=>ev('SPOILERS_SET',v*163.83)}),
+    (()=>{const g=grid(key('Arm spoilers',{ev:'SPOILERS_ARM_TOGGLE',lamp:'spoilerArm'}),key('Parking brake',{ev:'PARKING_BRAKES',lamp:'park'}));g.style.marginTop='12px';return g})(),h('Trim'),...trims);
+}
+
+{ const L=el('div','levs'),tl=[];
+  for(let i=1;i<=4;i++){const l=lever({label:'Throttle '+i,read:()=>D['thr'+i],write:v=>ev(`THROTTLE${i}_SET`,v*163.83)});tl.push(l);L.append(l)}
+  const mx=lever({label:'Mixture',read:()=>D.mix,write:v=>ev('MIXTURE_SET',v*163.83)}),pr=lever({label:'Propeller',read:()=>D.prop,write:v=>ev('PROP_PITCH_SET',v*163.83)});L.append(pr,mx);
+  const T=el('table'),tb=el('tbody');T.innerHTML='<thead><tr><th>Engine</th><th>State</th><th>Power</th><th>Fuel flow</th></tr></thead>';T.append(tb);
+  const rows=[1,2,3,4].map(i=>{const r=el('tr');for(let c=0;c<4;c++)r.append(el('td'));tb.append(r);return r});
+  watch.push(()=>{const n=D.engines??1,jet=D.engType===1;tl.forEach((l,i)=>l.hidden=i>=Math.max(1,n));mx.hidden=!has('m');pr.hidden=!has('p');
+    rows.forEach((r,i)=>{i++;r.hidden=i>n;const c=r.children;c[0].textContent=i;c[1].textContent=D['run'+i]==null?'–':D['run'+i]?'Running':'Off';c[2].textContent=jet||D.engType===5?num(D['n1'+i],1)+'% N1':num(D['rpm'+i])+' rpm';c[3].textContent=num(D['ff'+i],1)+' gal/h'});
+    fuelTxt.textContent=D.fuel==null?'Fuel –':`Fuel ${num(D.fuel,1)} of ${num(D.fuelCap)} gallons`});
+  tab('Engines & power',fuelTxt,T,h('Levers'),L,h('Start and stop'),
+    grid(key('Auto start engines',{ev:'ENGINE_AUTO_START'}),key('Shut down engines',{do:()=>{if(confirm('Shut down all engines?'))ev('ENGINE_AUTO_SHUTDOWN')}}),when(key('Reverse thrust',{ev:'THROTTLE_REVERSE_THRUST_TOGGLE'}),()=>has('r')),when(key('APU start',{ev:'APU_STARTER'}),()=>P.basic||has('u')),when(key('APU off',{ev:'APU_OFF_SWITCH'}),()=>P.basic||has('u'))),
+    h('Electrical and fuel'),
+    grid(...[['Battery','TOGGLE_MASTER_BATTERY','batt'],['Alternator','TOGGLE_MASTER_ALTERNATOR','altr'],['Avionics','TOGGLE_AVIONICS_MASTER','avio'],['Fuel pump','TOGGLE_ELECT_FUEL_PUMP','pump'],['External power','TOGGLE_EXTERNAL_POWER','extPwr']].map(([l,e,k])=>key(l,{ev:e,lamp:k}))),
+    h('Ice protection'),
+    grid(...[['Pitot heat','PITOT_HEAT_TOGGLE','pitot'],['Engine anti-ice','ANTI_ICE_TOGGLE','engIce'],['Wing de-ice','TOGGLE_STRUCTURAL_DEICE','deice']].map(([l,e,k])=>key(l,{ev:e,lamp:k}))));
+}
+
+tab('Lights',grid(...[['Navigation','TOGGLE_NAV_LIGHTS','lNav'],['Beacon','TOGGLE_BEACON_LIGHTS','lBeacon'],['Strobe','STROBES_TOGGLE','lStrobe'],['Landing','LANDING_LIGHTS_TOGGLE','lLanding'],['Taxi','TOGGLE_TAXI_LIGHTS','lTaxi'],['Panel','PANEL_LIGHTS_TOGGLE','lPanel'],['Cabin','TOGGLE_CABIN_LIGHTS','lCabin'],['Wing','TOGGLE_WING_LIGHTS','lWing'],['Logo','TOGGLE_LOGO_LIGHTS','lLogo'],['Recognition','TOGGLE_RECOGNITION_LIGHTS','lRecog']].map(([l,e,k])=>key(l,{ev:e,lamp:k}))));
+
+{ const fr=(name,k,setE,swapE,lo,hi,dec)=>{const w=el('div','freq'),a=el('div','',name+' active'),b=el('b','','–'),s=el('div'),l=el('label','','Standby'),i=el('input');a.append(b);i.id='f-'+k;l.htmlFor=i.id;i.inputMode='decimal';i.autocomplete='off';s.append(l,i);let busy=0;
+    i.onfocus=()=>i.select();i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
+    i.onchange=()=>{const v=parseFloat(i.value.replace(',','.'));if(!(v>=lo&&v<hi)){toast(`${name} goes from ${lo} to ${hi} MHz.`);busy=0;return}busy=Date.now()+1200;i.value=v.toFixed(dec);ev(setE,Math.round(v*1000)*1000)};
+    watch.push(()=>{b.textContent=num(D[k],dec);if(Date.now()>busy&&document.activeElement!==i)i.value=num(D[k+'s'],dec)});
+    const sw=key('Swap',{ev:swapE});sw.setAttribute('aria-label','Swap '+name);w.append(a,sw,s);return w};
+  const entry=(id,label,read,fmt,go)=>{const w=el('div','dial'),l=el('label','',label),i=el('input');i.id=id;l.htmlFor=id;i.inputMode='decimal';i.autocomplete='off';let busy=0;i.onfocus=()=>i.select();i.onkeydown=e=>{if(e.key==='Enter')i.blur()};i.onchange=()=>{busy=go(i.value.trim().replace(',','.'))?Date.now()+1200:0};watch.push(()=>{if(Date.now()>busy&&document.activeElement!==i)i.value=fmt(read())});w.append(l,i);return w};
+  const s=el('div','sel');
+  s.append(entry('r-x','Squawk code',()=>D.xpdr,v=>v==null?'–':String(Math.round(v)).padStart(4,'0'),t=>{if(!/^[0-7]{4}$/.test(t)){toast('A squawk code is four digits from 0 to 7.');return false}ev('XPNDR_SET',parseInt(t,16));return true}),
+    entry('r-b','Altimeter (inHg)',()=>D.baro,v=>num(v,2),t=>{const v=parseFloat(t);if(!(v>=27&&v<=32)){toast('Enter a pressure from 27.00 to 32.00 inHg.');return false}ev('KOHLSMAN_SET',v*33.8639*16);return true}),
+    entry('r-o','NAV 1 course (degrees)',()=>D.obs1,hdg,t=>{const v=parseFloat(t);if(!(v>=0&&v<=360)){toast('Enter a course from 0 to 360.');return false}ev('VOR1_SET',v%360);return true}));
+  const id=grid(key('Ident',{ev:'XPNDR_IDENT_ON'}),key('Set local pressure',{ev:'BAROMETRIC'}));id.style.marginTop='12px';
+  tab('Radios',h('Radios'),fr('COM 1','com1','COM_STBY_RADIO_SET_HZ','COM_STBY_RADIO_SWAP',118,137,3),fr('COM 2','com2','COM2_STBY_RADIO_SET_HZ','COM2_RADIO_SWAP',118,137,3),fr('NAV 1','nav1','NAV1_STBY_SET_HZ','NAV1_RADIO_SWAP',108,118,2),fr('NAV 2','nav2','NAV2_STBY_SET_HZ','NAV2_RADIO_SWAP',108,118,2),h('Transponder, altimeter and course'),s,id);
+}
+
+{ const rt=el('div','read'),w=el('p');watch.push(()=>{rt.textContent='Speed of time '+(D.rate==null?'–':+D.rate.toFixed(2)+'×');w.textContent=D.windKt==null?'':`Wind ${hdg(D.windDir)}° at ${num(D.windKt)} knots. ${num(D.agl)} feet above the ground.`});
+  const cam=[['Cockpit view',2],['Outside view',3],['Drone view',4]].map(([l,v])=>{const b=key(l,{do:()=>axis('camera',v)});b.classList.add('lamp');watch.push(()=>b.classList.toggle('on',D.camera===v));return b});
+  const r=el('div','row');r.append(rt,key('Slower',{ev:'SIM_RATE_DECR'}),key('Faster',{ev:'SIM_RATE_INCR'}));
+  tab('Sim & ground',h('Simulation'),w,grid(key('Pause',{ev:'PAUSE_ON'}),key('Resume',{ev:'PAUSE_OFF'})),el('p'),r,h('Camera'),grid(...cam),h('On the ground'),grid(...[['Pushback start or stop','TOGGLE_PUSHBACK'],['Jetway','TOGGLE_JETWAY'],['Stairs','TOGGLE_RAMPTRUCK'],['Fuel truck','REQUEST_FUEL_KEY'],['Baggage','REQUEST_LUGGAGE'],['Catering','REQUEST_CATERING'],['Main door','TOGGLE_AIRCRAFT_EXIT'],['Smoke','SMOKE_TOGGLE']].map(([l,e])=>key(l,{ev:e}))));
+}
+
+{ const i=el('input','find');i.id='find';i.type='search';i.placeholder='Search, such as fuel pump';i.setAttribute('aria-label','Search cockpit controls');i.oninput=()=>{more=60;drawCtls()};
+  const n=el('p'),l=el('div','cols');n.id='cn';l.id='ctls';const m=key('Show more',{do:()=>{more+=120;drawCtls()}});m.id='more';m.style.marginTop='14px';
+  tab('Cockpit',i,n,l,m);
+}
+
+{ const f=el('form','raw');f.innerHTML='<input id="c-n" placeholder="Command, such as FLAPS_2" aria-label="Command name" autocapitalize="characters" autocomplete="off" spellcheck="false"><input id="c-v" type="number" step="1" placeholder="Value" aria-label="Value"><button class="k">Send</button><button class="k" type="button" id="c-s">Save as button</button>';
+  const g=grid(),none=el('p','','Commands you save appear here as buttons, on this device.');let saved=store.get('cmds',[]);
+  const val=()=>{const n=$('#c-n',f).value.trim().toUpperCase(),v=Math.trunc(+$('#c-v',f).value||0);if(!/^[A-Z0-9_.#:]{2,128}$/.test(n)){toast('Enter a command name, such as FLAPS_2.');return}return{n,v}};
+  const draw=()=>{none.hidden=!!saved.length;g.replaceChildren(...saved.map(c=>{const b=key(c.n.replace(/_/g,' '),{ev:c.n,val:c.v});if(c.v)b.append(el('small','',c.v));return b}));rm.hidden=!saved.length};
+  const rm=key('Remove last saved button',{do:()=>{saved.pop();store.set('cmds',saved);draw()}});rm.style.marginTop='14px';
+  f.onsubmit=e=>{e.preventDefault();const c=val();if(c)ev(c.n,c.v)};$('#c-s',f).onclick=()=>{const c=val();if(c){saved.push(c);store.set('cmds',saved);draw()}};
+  const p=el('p');p.innerHTML='Send any command the simulator knows. Microsoft lists them all under <a style="color:var(--set)" target="_blank" rel="noopener" href="https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm">Event IDs</a>.';
+  tab('All commands',p,f,h('Your buttons'),none,g,rm);draw();
+}
+
+{ const c=el('div'),o=el('div');
+  const opt=(k,t)=>{const l=el('label','opt'),i=el('input');i.type='checkbox';i.id='o-'+k;i.checked=opts[k];i.onchange=()=>{opts[k]=i.checked;store.set('opts',opts);relabel()};l.append(i,t);return l};
+  o.append(opt('inv','Swap nose up and nose down on the stick'),opt('soft','Gentler stick near the centre'));
+  tab('Phone & settings',h('Connect a phone or tablet'),c,h('Flight stick'),o);
+  var showInfo=m=>{c.replaceChildren(el('p','','Put the device on the same Wi-Fi as this PC, then scan the code with its camera.'));
+    if(m.qr){const i=el('img');i.id='qr';i.src=m.qr;i.alt='QR code that opens Sim Remote';c.append(i)}
+    for(const u of m.urls||[]){const p=el('p');p.append('Address ',el('code','',u));c.append(p)}
+    const p=el('p');p.append('PIN ',el('code','',m.pin));c.append(p,el('p','','If the page doesn’t load, allow Sim Remote through Windows Firewall on private networks.'))};
+}
+when(tabs['Autopilot'].b,()=>!has('x'));when(tabs['Engines & power'].b,()=>D.engines!==0);applyProfile();show(store.get('tab','Fly'));status({off:true});for(const f of watch)f();connect();
+}</script>
+</body>
+</html>

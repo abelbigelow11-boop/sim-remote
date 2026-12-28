@@ -1,0 +1,49 @@
+# Sim Remote
+
+Control Microsoft Flight Simulator 2024 or 2020 from a web page on your PC, phone or tablet.
+
+## Get it
+
+1. Download `SimRemote.exe` from the **Releases** section of this page.
+2. Run it. Windows may say it doesn't recognize the app, because it isn't code-signed: choose **More info**, then **Run anyway**.
+3. If Windows Firewall asks, allow **private networks**. Phones and tablets need this.
+4. Start Flight Simulator and load into a flight. The page connects by itself.
+
+To use a phone or tablet, open the **Phone & settings** tab on the PC and scan the code.
+
+Nothing needs installing in the simulator. Keep the Sim Remote window open while you fly.
+
+## What it controls
+
+| Tab | Controls |
+| --- | --- |
+| Fly | Stick, rudder, throttle, brakes, gear, flaps, trim |
+| This plane | Extras that suit the aircraft you're flying |
+| Autopilot | Modes, heading, altitude, climb rate, speed |
+| Gear & flaps | Gear, flaps, spoilers, parking brake, trim |
+| Engines & power | Throttle per engine, propeller, mixture, start, electrics, ice protection |
+| Lights, Radios | Every light; COM, NAV, squawk, altimeter |
+| Sim & ground | Pause, time speed, camera, pushback, jetway, fuel |
+| Cockpit | The aircraft's own switches, read from the simulator |
+| All commands | Any simulator command by name, saved as buttons |
+
+## Aircraft profiles
+
+The aircraft is recognized automatically. `web/profiles.js` has one line per aircraft; anything
+without a line gets the Basic profile, which adapts to what the aircraft reports about itself.
+If an aircraft is recognized wrongly, pick its profile at the bottom of **This plane**.
+
+## Good to know
+
+- A real joystick or throttle fights the on-screen one. Leave it centred, or unplug it.
+- Some add-on aircraft use their own systems and ignore standard commands. Try the **Cockpit** tab.
+- If a phone loses its connection, the stick, rudder and brakes are released.
+- Devices other than the PC need the six-digit PIN. Traffic stays on your own network, unencrypted; don't forward the port to the internet.
+- Flight Simulator on Xbox is not supported.
+
+## Build it yourself
+
+With [Go](https://go.dev) installed, run `./build.sh`. Pushing a tag such as `v1.0.0` makes GitHub build and publish a release.
+`tools/mocksim` is a stand-in simulator for testing: `go run ./tools/mocksim`, then `go run . -sim 127.0.0.1:5111`.
+
+Not affiliated with Microsoft or Asobo Studio.

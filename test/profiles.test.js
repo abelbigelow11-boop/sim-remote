@@ -1,0 +1,33 @@
+// node --test test/profiles.test.js
+const test = require('node:test'), assert = require('node:assert');
+const { PROFILES, findProfile, basicProfile } = require('../web/profiles.js');
+
+test('every profile name finds itself', () => {
+  for (const p of PROFILES) assert.equal(findProfile(p.name)?.name, p.name);
+});
+test('ICAO codes find a profile and are unique', () => {
+  const seen = {};
+  for (const p of PROFILES) for (const c of p.icao) {
+    assert.ok(!seen[c], `${c} in ${seen[c]} and ${p.name}`); seen[c] = p.name;
+    assert.equal(findProfile('', `ATCCOM.AC_MODEL_${c}.0.text`)?.name, p.name);
+  }
+});
+test('titles in the style the sim uses', () => {
+  const t = {
+    'Cessna Skyhawk G1000 Asobo': 'Cessna 172 Skyhawk', 'C172SP Classic Asobo': 'Cessna 172 Skyhawk', 'Asobo_C172SP_AS1000': 'Cessna 172 Skyhawk',
+    'Boeing 747-8f Asobo': 'Boeing 747-8 Intercontinental', 'DA62 Asobo': 'Diamond DA62', 'VL3 Asobo': 'JMB VL-3', 'Boeing 747-8i Asobo': 'Boeing 747-8 Intercontinental',
+    'Airbus A320 Neo Asobo': 'Airbus A320neo', 'Pitts Asobo': 'Aviat Pitts S-2S', 'TBM 930 Asobo': 'Daher TBM 930', 'Cessna CJ4 Citation Asobo': 'Cessna Citation CJ4',
+    'Savage Cub Asobo': 'Zlin Savage Cub', 'Savage Shock Ultra Asobo': 'Zlin Savage Shock Ultra', 'Cessna Longitude Asobo': 'Cessna Citation Longitude', 'Boeing 787-10 Asobo': 'Boeing 787-10 Dreamliner',
+    'FA18E Super Hornet Asobo': 'Boeing F/A-18E Super Hornet', 'Beechcraft King Air 350i Asobo': 'Beechcraft King Air 350i', 'Cessna 208B Grand Caravan EX': 'Cessna 208B Grand Caravan EX', 'Extra 330 Asobo': 'Extra 330LT',
+    'C-17A Globemaster III': 'Boeing C-17 Globemaster III', 'A330-200 (GE)': 'Airbus A330-200', 'A330-743L Beluga XL': 'Airbus Beluga XL', 'DV20 Asobo': 'Diamond DV20 Katana', 'Icon A5 Asobo': 'ICON A5',
+  };
+  for (const k in t) assert.equal(findProfile(k)?.name, t[k], k);
+});
+test('unknown aircraft get no named profile, then a fitting basic one', () => {
+  for (const s of ['', 'Mooney M20R Ovation', 'Piper PA-28 Arrow III', 'BAe 146-300', 'Concorde', 'PMDG 777-300ER', 'Fenix Something', 'Passengers', 'Vans RV-14'])
+    assert.equal(findProfile(s, ''), null, s);
+  assert.equal(basicProfile({ engines: 2, engType: 1 }).kind, 'jet');
+  assert.equal(basicProfile({ engines: 0, engType: 2 }).kind, 'glider');
+  assert.equal(basicProfile({ engines: 1, engType: 0 }, 'Helicopter').kind, 'heli');
+  assert.ok(basicProfile({ engines: 1, engType: 0, apOk: 0, tail: 1 }).f.includes('x'));
+});
