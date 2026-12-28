@@ -28,7 +28,7 @@ import (
 //go:embed web
 var webFiles embed.FS
 
-const version = "1.1.0"
+const version = "1.2.0"
 
 // siteOrigin is the public web site whose copy of the control page may connect
 // to this app. If you fork the project, change it to your own GitHub Pages address.
