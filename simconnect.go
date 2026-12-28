@@ -223,6 +223,7 @@ type Sim struct {
 	track      tracker
 	landings   []Landing
 	landingVer int
+	failing    *failures
 	lastError  map[string]time.Time
 	lastDial   string
 }
@@ -235,7 +236,7 @@ func (m *Sim) run() {
 		m.conn, m.values, m.aircraft, m.simName, m.paused = nil, nil, "", "", false
 		m.atcModel, m.category = "", ""
 		m.clearInputs()
-		m.track = tracker{}
+		m.track, m.failing = tracker{}, nil
 		m.mu.Unlock()
 		if was {
 			fmt.Println("  Disconnected from the simulator:", err)
@@ -453,7 +454,7 @@ func (m *Sim) data(s *simConn, b []byte) {
 		}
 		if t[0] != m.aircraft {
 			m.clearInputs()
-			m.track = tracker{}
+			m.track, m.failing = tracker{}, nil
 			m.listGen += 10000
 			go m.newAircraft(s, t[0])
 			if t[0] != "" {
@@ -525,6 +526,7 @@ func (m *Sim) event(name string, value int32) error {
 }
 
 func (m *Sim) teleport(p Place) error {
+	m.fail("")
 	for _, x := range []float64{p.Lat, p.Lon, p.Alt, p.Heading, p.Speed} {
 		if math.IsNaN(x) || math.IsInf(x, 0) {
 			return errors.New("that isn't a valid place")

@@ -59,6 +59,23 @@ test('unknown aircraft get no named profile, then a fitting basic one', () => {
   assert.equal(basicProfile({ engines: 1, engType: 0 }, 'Helicopter').kind, 'heli');
   assert.ok(basicProfile({ engines: 1, engType: 0, apOk: 0, tail: 1 }).f.includes('x'));
 });
+test('harder challenges', () => {
+  const { makeChallenge, modsOf, modText, windOf, windOk, attempt } = require('../web/online.js');
+  const c = makeChallenge('KSEA', 'Seattle', '16C', 3, 'Cessna 172 Skyhawk', ['e1', 'a', 'f', 'w20L']);
+  assert.match(c.id, /^c_[A-Za-z0-9-]+$/); assert.ok(c.id.length <= 100);   // the database rules
+  assert.deepEqual(modsOf({ id: c.id }), ['e1', 'a', 'f', 'w20L']);
+  assert.deepEqual(modsOf(makeChallenge('KSEA', 'S', '16C', 3, '')), []);
+  assert.equal(modText('w20L'), '20 knot wind from the left'); assert.equal(modText('w10H'), '10 knot headwind');
+  assert.deepEqual(windOf(c, 180), { kt: 20, from: 90 });
+  assert.deepEqual(windOf({ id: 'c_x-x-w30H' }, 359.8), { kt: 30, from: 360 });
+  assert.ok(windOk({ kt: 20, from: 360 }, 13, 10) && !windOk({ kt: 20, from: 360 }, 10, 0) && !windOk({ kt: 20, from: 360 }, 30, 180));
+  const r = { name: '16C', hdg: 180, airport: ['KSEA'] }, l = { time: '2026-12-28T10:00:00Z', held: ['e1', 'a', 'f'], windKt: 18, windDir: 85 }, p = 'Cessna 172 Skyhawk';
+  assert.equal(attempt(c, l, r, p), '');
+  assert.match(attempt(c, { ...l, held: ['e1', 'f'] }, r, p), /ailerons/);
+  assert.match(attempt(c, { ...l, windDir: 270 }, r, p), /wind/);
+  assert.match(attempt(c, { time: l.time }, r, p), /engine/);
+  assert.equal(attempt(c, l, { ...r, name: '34C' }, p), null);
+});
 test('weekly challenges name real runways and planes', () => {
   const { WEEKLY, weekly, meets, nameProblem } = require('../web/online.js');
   const airports = JSON.parse(require('node:fs').readFileSync(__dirname + '/../web/airports.json'));

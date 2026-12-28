@@ -156,7 +156,7 @@ function startDemo(name, lamps, onMessage) {
     { time: ago(3), plane: name, lat: 47.46012, lon: -122.31782, hdg: 180, trk: 181, ias: p.ias * .57, gs: p.ias * .58, rate: 138, g: 1.18, pitch: 4.6, bank: .8, bounces: 0 },
   ];
   if (p.gearR) { d.gear = 0; d.gearN = d.gearL = d.gearRt = 0; }
-  let paused = false, changed = {};
+  let paused = false, changed = {}, fails = null, failAt = 0;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ease = (from, to, by) => from + clamp(to - from, -by, by);
   const turn = (a, b) => ((b - a + 540) % 360) - 180;
@@ -217,10 +217,15 @@ function startDemo(name, lamps, onMessage) {
     d.alt = clamp(d.alt + d.vs / 60 * dt, gnd, 45000);
     if (!d.ground && d.alt <= gnd && d.vs < 0) {
       if (air > 10) {
-        landings.push({ time: new Date().toISOString(), plane: name, lat: d.lat, lon: d.lon, hdg: d.hdg, trk: d.hdg, ias: d.ias, gs: d.gs, rate: -d.vs, g: 1 - d.vs / 900, pitch: -d.pitch, bank: -d.bank, bounces: 0 });
+        landings.push({ time: new Date().toISOString(), plane: name, lat: d.lat, lon: d.lon, hdg: d.hdg, trk: d.hdg, ias: d.ias, gs: d.gs, rate: -d.vs, g: 1 - d.vs / 900, pitch: -d.pitch, bank: -d.bank, bounces: 0, windKt: d.windKt, windDir: d.windDir, held: fails || [] }); fails = null;
         onMessage({ t: 'landings', list: landings, new: true });
       }
       d.ground = 1; d.vs = 0;
+    }
+    if (fails) {                           // challenge failures, held in place
+      if (fails.includes('a')) d.aileron = d.bank = 0;
+      if (fails.includes('f')) d.flaps = 0;
+      if (Date.now() > failAt) for (let i = 1; i <= (fails.includes('eA') ? 4 : fails.includes('e1') ? 1 : 0); i++) d['run' + i] = d['thr' + i] = 0;
     }
     const go = d.gs * .5144 * dt;
     d.lat = clamp(d.lat + go * Math.cos(d.hdg * Math.PI / 180) / 111320, -85, 85);
@@ -232,7 +237,7 @@ function startDemo(name, lamps, onMessage) {
     d.stall = +(!d.ground && !heli && kind !== 'balloon' && kind !== 'airship' && kind !== 'evtol' && d.ias < p.ias * .42);
     for (const k of ['gearN', 'gearL', 'gearRt']) d[k] = ease(d[k], d.gear * 100, 18 * dt);
     for (let i = 1; i <= 4; i++) { const r = i <= shown && d['run' + i]; d['rpm' + i] = r ? 900 + d['thr' + i] * 17 : 0; d['n1' + i] = r ? 22 + d['thr' + i] * .75 : 0; d['ff' + i] = r ? d.fuelCap / 9 * (.2 + d['thr' + i] / 100) : 0; }
-    onMessage({ t: 'data', on: true, plane: name, paused, d: { ...d }, c: changed }); changed = {};
+    onMessage({ t: 'data', on: true, plane: name, paused, d: { ...d }, c: changed, ...(fails && { fail: fails }) }); changed = {};
   }
 
   onMessage({ t: 'cockpit', list: DEMO_CONTROLS[kind].map((n, i) => ({ h: String(i + 1), n, v: 0 })) });
@@ -245,7 +250,10 @@ function startDemo(name, lamps, onMessage) {
       if (m.t === 'ev') event(m.n, m.v);
       else if (m.t === 'axis') { if (m.n in d) d[m.n] = m.v; }
       else if (m.t === 'clear') { landings = []; onMessage({ t: 'landings', list: landings }); }
+      else if (m.t === 'wind') { d.windKt = m.kt; d.windDir = m.from; }
+      else if (m.t === 'fail') { if (fails && !m.n) for (let i = 1; i <= 4; i++) d['run' + i] = 1; fails = m.n ? m.n.split(',') : null; failAt = Date.now() + 1e4; }
       else if (m.t === 'tp') {
+        fails = null; for (let i = 1; i <= 4; i++) { d['run' + i] = 1; d['thr' + i] ||= 40; }
         gnd = m.ground ? m.alt : m.elev != null ? Math.min(m.elev, m.alt - 50) : 0;
         Object.assign(d, { lat: m.lat, lon: m.lon, alt: m.alt, hdg: m.hdg, ias: m.spd, ground: +m.ground, pitch: 0, bank: 0, vs: 0 }); air = 0;
         if (m.ground) for (let i = 1; i <= 4; i++) d['thr' + i] = 0;

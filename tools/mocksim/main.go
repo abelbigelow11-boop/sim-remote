@@ -127,7 +127,20 @@ func serve(c io.ReadWriteCloser, dump bool, title string, engType float64) {
 		case 5:
 			n, val := events[u(b, 4)], int32(u(b, 8))
 			fmt.Println("EVENT", n, val)
-			if k := toggles[n]; k != "" {
+			if i := strings.TrimSuffix(strings.TrimPrefix(n, "TOGGLE_ENGINE"), "_FAILURE"); len(i) == 1 {
+				v["ENG FAILED:"+i] = 1 - v["ENG FAILED:"+i]
+				v["GENERAL ENG COMBUSTION:"+i] = 0
+			} else if n == "FLAPS_UP" {
+				v["FLAPS HANDLE INDEX"] = 0
+			} else if n == "THROTTLE1_SET" {
+				v["GENERAL ENG THROTTLE LEVER POSITION:1"] = float64(val) / 163.83
+			} else if n == "MOCK_HOP" { // meters ahead
+				a := v["PLANE HEADING DEGREES TRUE"] * math.Pi / 180
+				v["PLANE LATITUDE"] += float64(val) * math.Cos(a) / 111320
+				v["PLANE LONGITUDE"] += float64(val) * math.Sin(a) / 111320 / math.Cos(v["PLANE LATITUDE"]*math.Pi/180)
+			} else if n == "MOCK_WIND" { // speed * 1000 + direction
+				v["AMBIENT WIND VELOCITY"], v["AMBIENT WIND DIRECTION"] = float64(val/1000), float64(val%1000)
+			} else if k := toggles[n]; k != "" {
 				v[k] = 1 - v[k]
 			} else if n == "MOCK_TOUCHDOWN" { // value = feet per minute
 				v["SIM ON GROUND"], v["PLANE ALT ABOVE GROUND"], v["PLANE TOUCHDOWN NORMAL VELOCITY"], v["G FORCE"] = 1, 0, -float64(val)/60, 1.2

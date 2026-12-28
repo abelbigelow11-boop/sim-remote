@@ -27,7 +27,7 @@ GitHub Pages must publish from **main** and **/ (root)**. If you fork this, chan
 | This plane | Extras that suit the aircraft you're flying |
 | Landings | A score for every touchdown, with the reasons, and your past landings |
 | Map | Jump to any point, onto a runway, or lined up on approach |
-| Challenges | A new landing challenge every week, plus ones pilots make from the Map tab |
+| Challenges | A new landing challenge every week, plus ones pilots make from the Map tab, with engine failures, stuck ailerons or flaps, and wind |
 | Leaderboard | Everyone's best landings: all airplanes, by plane and by challenge |
 | Account | Username and password only. Sign in on the PC and the phone, and the phone finds the PC |
 | Autopilot | Modes, heading, altitude, climb rate, speed |
@@ -50,6 +50,8 @@ If an aircraft is recognized wrongly, pick its profile at the bottom of **This p
 - Some add-on aircraft use their own systems and ignore standard commands. Try the **Cockpit** tab.
 - If a phone loses its connection, the stick, rudder and brakes are released.
 - Devices other than the PC need the six-digit PIN. Traffic stays on your own network, unencrypted; don't forward the port to the internet.
+- Flight Simulator has no supported way for other apps to set the weather. Challenges with wind tell you what to set, and check it when you land.
+- Challenge failures end when you land, jump somewhere else or choose **End failures**. A failed engine still has to be restarted.
 - Flight Simulator on Xbox is not supported.
 
 ## Accounts and scores
@@ -65,4 +67,6 @@ Airports and runways come from the public-domain [OurAirports](https://ourairpor
 With [Go](https://go.dev) installed, run `./build.sh`. To publish a version, create a release on GitHub with a new tag such as `v1.0.1`; the app is built and attached a few minutes later.
 `tools/mocksim` is a stand-in simulator for testing: `go run ./tools/mocksim`, then `go run . -sim 127.0.0.1:5111`.
 
-Not affiliated with Microsoft or Asobo Studio.
+Open-source parts and their licenses are listed in `web/licenses.txt`.
+
+Not affiliated with or endorsed by Microsoft or Asobo Studio.

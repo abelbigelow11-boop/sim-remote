@@ -129,6 +129,7 @@ func init() {
 	for i := 1; i <= 4; i++ {
 		simVars = append(simVars,
 			simVar{fmt.Sprintf("thr%d", i), fmt.Sprintf("GENERAL ENG THROTTLE LEVER POSITION:%d", i), "percent"},
+			simVar{fmt.Sprintf("failed%d", i), fmt.Sprintf("ENG FAILED:%d", i), "bool"},
 			simVar{fmt.Sprintf("run%d", i), fmt.Sprintf("GENERAL ENG COMBUSTION:%d", i), "bool"},
 			simVar{fmt.Sprintf("rpm%d", i), fmt.Sprintf("GENERAL ENG RPM:%d", i), "rpm"},
 			simVar{fmt.Sprintf("n1%d", i), fmt.Sprintf("TURB ENG N1:%d", i), "percent"},

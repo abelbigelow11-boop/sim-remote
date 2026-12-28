@@ -27,7 +27,7 @@ function findRunway(l, airports) {
       const n = (l.lat - r.lat) * M_PER_DEG, e = (l.lon - r.lon) * M_PER_DEG * Math.cos(l.lat * rad);
       const along = n * Math.cos(r.hdg * rad) + e * Math.sin(r.hdg * rad), off = e * Math.cos(r.hdg * rad) - n * Math.sin(r.hdg * rad);
       if (along < -300 || along > r.len * .3048 + 100 || Math.abs(off) > 60) continue;
-      if (!best || Math.abs(off) < Math.abs(best.off / 3.28084)) best = { airport: a, name: r.name, along: along * 3.28084, off: off * 3.28084, len: r.len };
+      if (!best || Math.abs(off) < Math.abs(best.off / 3.28084)) best = { airport: a, name: r.name, hdg: r.hdg, along: along * 3.28084, off: off * 3.28084, len: r.len };
     }
   }
   return best;

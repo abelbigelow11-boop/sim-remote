@@ -92,26 +92,48 @@ function makeCloud(store, C = CLOUD) {
 
 // ---- challenges
 const planeKey = n => n.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40);
-const makeChallenge = (airport, title, runway, nm, plane) => ({ id: `c_${airport}-${runway}-${nm}-${planeKey(plane) || 'any'}`, airport, title: title.slice(0, 100), runway, nm, plane });
+// What makes a challenge harder, as short codes kept at the end of its id:
+// e1 one engine fails, eA all fail, a ailerons stuck, f flaps stuck up, w20L 20 knots from the left.
+const makeChallenge = (airport, title, runway, nm, plane, mods = []) => ({ id: `c_${airport}-${runway}-${nm}-${planeKey(plane) || 'any'}${mods.length ? '-x-' + mods.join('-') : ''}`, airport, title: title.slice(0, 100), runway, nm, plane });
+const modsOf = c => (c?.mods || (c?.id?.split('-x-')[1] || '').split('-')).filter(m => /^(e1|eA|a|f|w(10|15|20|25|30|40)[LRHT])$/.test(m));
+const failuresOf = c => modsOf(c).filter(m => m[0] !== 'w');
+const MOD_WORDS = { e1: 'one engine fails', eA: 'all engines fail', a: 'ailerons stuck', f: 'flaps stuck up' };
+const SIDE = { L: ['from the left', 270], R: ['from the right', 90], H: ['headwind', 0], T: ['tailwind', 180] };
+const modText = m => MOD_WORDS[m] || (([, kt, d]) => `${kt} knot ${d === 'H' || d === 'T' ? '' : 'wind '}${SIDE[d][0]}`)(m.match(/^w(\d+)(.)$/));
+// The wind a challenge asks for: knots, and the true direction it blows from.
+function windOf(c, runwayHdg) {
+  const m = modsOf(c).join(' ').match(/w(\d+)([LRHT])/);
+  return m && { kt: +m[1], from: Math.round(runwayHdg + SIDE[m[2]][1]) % 360 || 360 };
+}
+// Wind drops near the ground, so 60% of what was asked for, from that side, is enough.
+const windOk = (want, kt, dir) => !want || kt * Math.cos((dir - want.from) * Math.PI / 180) >= want.kt * .6;
 const WEEKLY = [
-  ['KJFK', 'John F. Kennedy International Airport', '04L', 3, 'Boeing 737 MAX 8'],
+  ['KJFK', 'John F. Kennedy International Airport', '04L', 3, 'Boeing 737 MAX 8', ['e1']],
   ['TNCM', 'St. Maarten (Princess Juliana) Airport', '10', 3, 'Airbus A320neo'],
-  ['KASE', 'Aspen-Pitkin County Airport', '15', 3, 'Cessna Citation CJ4'],
-  ['KSEZ', 'Sedona Airport', '03', 3, 'Cessna 172 Skyhawk'],
+  ['KASE', 'Aspen-Pitkin County Airport', '15', 3, 'Cessna Citation CJ4', ['f']],
+  ['KSEZ', 'Sedona Airport', '03', 3, 'Cessna 172 Skyhawk', ['eA']],
   ['EGLC', 'London City Airport', '09', 3, ''],
   ['LPMA', 'Madeira (Cristiano Ronaldo) Airport', '05', 3, 'Airbus A320neo'],
-  ['KDCA', 'Ronald Reagan Washington National Airport', '19', 3, 'Boeing 737 MAX 8'],
+  ['KDCA', 'Ronald Reagan Washington National Airport', '19', 3, 'Boeing 737 MAX 8', ['a']],
   ['TFFJ', 'St. Barts (St. Jean) Airport', '10', 3, 'De Havilland Canada DHC-6 Twin Otter'],
-  ['NZQN', 'Queenstown Airport', '23', 3, ''],
+  ['NZQN', 'Queenstown Airport', '23', 3, '', ['w20L']],
   ['LOWI', 'Innsbruck Airport', '26', 3, 'Airbus A320neo'],
   ['VNLK', 'Lukla (Tenzing-Hillary) Airport', '06', 3, 'De Havilland Canada DHC-6 Twin Otter'],
-  ['EGLL', 'London Heathrow Airport', '27R', 10, 'Boeing 747-8 Intercontinental'],
+  ['EGLL', 'London Heathrow Airport', '27R', 10, 'Boeing 747-8 Intercontinental', ['e1', 'w15R']],
 ];
 // Weeks start on Monday, in universal time, so everyone gets the same one.
 function weekly(now = Date.now()) {
   const w = Math.floor((now / 864e5 + 3) / 7), c = makeChallenge(...WEEKLY[w % WEEKLY.length]);
-  return { ...c, id: 'w' + w, ends: ((w + 1) * 7 - 3) * 864e5 };
+  return { ...c, id: 'w' + w, mods: modsOf(c), ends: ((w + 1) * 7 - 3) * 864e5 };
 }
-// Did this landing complete the challenge that was started?
-const meets = (c, l, runway, plane) => !!c && !!runway && Date.parse(l.time) > (Date.parse(c.after) || 0) && runway.airport[0] === c.airport && runway.name === c.runway && (!c.plane || c.plane === plane);
-if (typeof module !== 'undefined') module.exports = { CLOUD, makeCloud, nameProblem, planeKey, makeChallenge, WEEKLY, weekly, meets };
+// Is this a landing on the challenge's runway, after it was started? If so, says
+// what was missed: '' means the challenge was completed.
+function attempt(c, l, runway, plane) {
+  if (!c || !runway || !(Date.parse(l.time) > (Date.parse(c.after) || 0)) || runway.airport[0] !== c.airport || runway.name !== c.runway || (c.plane && c.plane !== plane)) return null;
+  for (const m of failuresOf(c)) if (!l.held?.includes(m))
+    return { e1: 'the engine hadn’t failed or its power was used', eA: 'the engines hadn’t failed or their power was used', a: 'the ailerons were used', f: 'the flaps were used' }[m];
+  const want = windOf(c, runway.hdg);
+  return windOk(want, l.windKt || 0, l.windDir || 0) ? '' : `the wind wasn’t strong enough from ${String(want.from).padStart(3, '0')}°`;
+}
+const meets = (...a) => attempt(...a) === '';
+if (typeof module !== 'undefined') module.exports = { CLOUD, makeCloud, nameProblem, planeKey, makeChallenge, WEEKLY, weekly, meets, attempt, modsOf, modText, windOf, windOk };

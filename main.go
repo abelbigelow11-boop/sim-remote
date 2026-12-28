@@ -28,7 +28,7 @@ import (
 //go:embed web
 var webFiles embed.FS
 
-const version = "1.5.0"
+const version = "1.6.0"
 
 // siteOrigin is the public web site whose copy of the control page may connect
 // to this app. If you fork the project, change it to your own GitHub Pages address.
@@ -83,6 +83,9 @@ func (s *server) pump() {
 			d[k] = v
 		}
 		out := msg{"t": "data", "on": m.conn != nil, "sim": m.simName, "plane": m.aircraft, "atc": m.atcModel, "cat": m.category, "paused": m.paused, "d": d}
+		if m.failing != nil {
+			out["fail"] = m.failing.mods
+		}
 		var list msg
 		if m.listVer != ver {
 			ver = m.listVer
@@ -228,6 +231,8 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 			}
 		case "tp":
 			err = s.sim.teleport(in.Place)
+		case "fail":
+			s.sim.fail(in.N)
 		case "clear":
 			s.sim.mu.Lock()
 			s.sim.landings = nil
@@ -385,6 +390,7 @@ func main() {
 	fmt.Println("  Waiting for Microsoft Flight Simulator...")
 
 	go s.sim.run()
+	go s.sim.holdFailures()
 	go s.pump()
 
 	web, _ := fs.Sub(webFiles, "web")

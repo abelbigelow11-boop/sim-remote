@@ -22,6 +22,10 @@ type Landing struct {
 	Pitch   float64   `json:"pitch"` // + = nose up
 	Bank    float64   `json:"bank"`  // + = right
 	Bounces int       `json:"bounces"`
+	WindKt  float64   `json:"windKt"`          // average over the last part of the approach
+	WindDir float64   `json:"windDir"`         // true degrees, where it comes from
+	Held    []string  `json:"held,omitempty"`  // challenge failures that lasted to the landing
+	Broke   []string  `json:"broke,omitempty"` // and those that didn't
 }
 
 const (
@@ -41,6 +45,8 @@ type tracker struct {
 	lat, lon float64
 	cur      *Landing
 	touched  time.Time
+	seen     time.Time
+	wx, wy   float64 // smoothed wind
 }
 
 // step takes one sample and returns a landing once it has finished.
@@ -54,6 +60,15 @@ func (t *tracker) step(now time.Time, v map[string]float64, plane string) *Landi
 	if !t.started {
 		t.started, t.ground, t.airSince = true, ground, now
 	}
+
+	x, y := v["windKt"]*math.Cos(v["windDir"]*math.Pi/180), v["windKt"]*math.Sin(v["windDir"]*math.Pi/180)
+	if t.seen.IsZero() {
+		t.wx, t.wy = x, y
+	} else if !ground {
+		k := min(1, now.Sub(t.seen).Seconds()/15)
+		t.wx, t.wy = t.wx+(x-t.wx)*k, t.wy+(y-t.wy)*k
+	}
+	t.seen = now
 
 	switch {
 	case !ground:
@@ -70,7 +85,8 @@ func (t *tracker) step(now time.Time, v map[string]float64, plane string) *Landi
 		t.touched = now
 	case !t.ground && now.Sub(t.airSince) >= minAirtime && t.maxAGL >= minHeight:
 		t.cur = &Landing{Time: now, Plane: plane, Lat: v["lat"], Lon: v["lon"], Heading: v["hdgT"], Track: v["trk"],
-			IAS: t.last["ias"], GS: t.last["gs"], Rate: math.Abs(t.last["vs"]), G: v["g"], Pitch: -v["pitch"], Bank: -v["bank"]}
+			IAS: t.last["ias"], GS: t.last["gs"], Rate: math.Abs(t.last["vs"]), G: v["g"], Pitch: -v["pitch"], Bank: -v["bank"],
+			WindKt: math.Hypot(t.wx, t.wy), WindDir: math.Mod(math.Atan2(t.wy, t.wx)*180/math.Pi+360, 360)}
 		t.touched = now
 	}
 	t.ground = ground
@@ -120,6 +136,10 @@ func (m *Sim) trackLanding() {
 	l := m.track.step(time.Now(), m.values, m.aircraft)
 	if l == nil {
 		return
+	}
+	if m.failing != nil {
+		l.Held, l.Broke = m.failing.result(l.Time)
+		go m.fail("") // the challenge is over
 	}
 	m.landings = append(m.landings, *l)
 	if n := len(m.landings) - maxLogged; n > 0 {
