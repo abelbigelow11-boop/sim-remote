@@ -82,6 +82,7 @@ func serve(c io.ReadWriteCloser, dump bool, title string, engType float64) {
 	}
 	inputs := []string{"LIGHTING_LANDING_1", "AIRLINER_AUTOBRAKE", "FUEL_PUMP_1", "ENGINE_IGNITION_1", "HANDLING_FLAPS", "PROP_SYNC", "ELECTRICAL_BUS_TIE", "OXYGEN_SUPPLY"}
 	ival := make([]float64, len(inputs))
+	v["PLANE LATITUDE"], v["PLANE LONGITUDE"], v["G FORCE"] = 47.5, -122.3, 1
 	var mu sync.Mutex
 	defs := map[uint32][]datum{}
 	events := map[uint32]string{}
@@ -128,6 +129,8 @@ func serve(c io.ReadWriteCloser, dump bool, title string, engType float64) {
 			fmt.Println("EVENT", n, val)
 			if k := toggles[n]; k != "" {
 				v[k] = 1 - v[k]
+			} else if n == "MOCK_TOUCHDOWN" { // value = feet per minute
+				v["SIM ON GROUND"], v["PLANE ALT ABOVE GROUND"], v["PLANE TOUCHDOWN NORMAL VELOCITY"], v["G FORCE"] = 1, 0, -float64(val)/60, 1.2
 			} else if k := sets[n]; k != "" {
 				v[k] = float64(val)
 			} else if k := scaled[n]; k != "" {
@@ -185,6 +188,13 @@ func serve(c io.ReadWriteCloser, dump bool, title string, engType float64) {
 		case 0x10:
 			val := math.Float64frombits(binary.LittleEndian.Uint64(b[20:]))
 			n := defs[u(b, 0)][0].name
+			if n == "Initial Position" {
+				f := func(i int) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b[20+8*i:])) }
+				fmt.Printf("PLACE %.5f %.5f alt %.0f hdg %.1f ground %d speed %d\n", f(0), f(1), f(2), f(5), u(b, 68), int32(u(b, 72)))
+				v["PLANE LATITUDE"], v["PLANE LONGITUDE"], v["INDICATED ALTITUDE"] = f(0), f(1), f(2)
+				v["PLANE HEADING DEGREES TRUE"], v["GPS GROUND TRUE TRACK"], v["SIM ON GROUND"] = f(5), f(5), float64(u(b, 68))
+				break
+			}
 			fmt.Printf("SET %s %.3f\n", n, val)
 			v[n] = val
 		}

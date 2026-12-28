@@ -28,7 +28,7 @@ import (
 //go:embed web
 var webFiles embed.FS
 
-const version = "1.2.0"
+const version = "1.3.0"
 
 // siteOrigin is the public web site whose copy of the control page may connect
 // to this app. If you fork the project, change it to your own GitHub Pages address.
@@ -73,7 +73,7 @@ func (s *server) broadcast(v any) {
 }
 
 func (s *server) pump() {
-	ver := -1
+	ver, landed := -1, 0
 	for range time.Tick(100 * time.Millisecond) {
 		m := s.sim
 		m.mu.Lock()
@@ -91,12 +91,25 @@ func (s *server) pump() {
 			out["c"] = m.changed
 			m.changed = map[string]float64{}
 		}
+		var log msg
+		if m.landingVer != landed {
+			landed = m.landingVer
+			log = m.landingLog()
+			log["new"] = len(m.landings) > 0
+		}
 		m.mu.Unlock()
 		if list != nil {
 			s.broadcast(list)
 		}
+		if log != nil {
+			s.broadcast(log)
+		}
 		s.broadcast(out)
 	}
+}
+
+func (m *Sim) landingLog() msg {
+	return msg{"t": "landings", "list": append([]Landing{}, m.landings...)}
 }
 
 // cockpit copies the control list so it can be sent without the lock held.
@@ -176,9 +189,10 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	s.clients[c] = true
 	s.mu.Unlock()
 	s.sim.mu.Lock()
-	list := s.sim.cockpit()
+	list, log := s.sim.cockpit(), s.sim.landingLog()
 	s.sim.mu.Unlock()
 	c.send(list)
+	c.send(log)
 
 	held := map[string]bool{} // springy controls this device is holding
 	defer func() {
@@ -199,6 +213,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 			N string  `json:"n"`
 			H string  `json:"h"`
 			V float64 `json:"v"`
+			Place
 		}
 		if err := ws.ReadJSON(&in); err != nil {
 			return
@@ -210,6 +225,14 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 			} else {
 				err = s.sim.event(in.N, int32(uint32(int64(in.V))))
 			}
+		case "tp":
+			err = s.sim.teleport(in.Place)
+		case "clear":
+			s.sim.mu.Lock()
+			s.sim.landings = nil
+			s.sim.landingVer++
+			saveLandings(nil)
+			s.sim.mu.Unlock()
 		case "in":
 			err = s.sim.input(in.H, in.V)
 		case "axis":
@@ -265,28 +288,33 @@ func (s *server) info() msg {
 	return out
 }
 
+// configPath is where a settings file lives, creating the folder if needed.
+func configPath(name string) string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return name
+	}
+	dir = filepath.Join(dir, "SimRemote")
+	os.MkdirAll(dir, 0o700)
+	return filepath.Join(dir, name)
+}
+
 // loadPin keeps the same PIN between runs so paired phones stay paired.
 func loadPin() string {
-	dir, err := os.UserConfigDir()
-	path := filepath.Join(dir, "SimRemote", "config.json")
+	path := configPath("config.json")
 	var cfg struct {
 		Pin string `json:"pin"`
 	}
-	if err == nil {
-		if b, e := os.ReadFile(path); e == nil && json.Unmarshal(b, &cfg) == nil && len(cfg.Pin) == 6 {
-			return cfg.Pin
-		}
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &cfg) == nil && len(cfg.Pin) == 6 {
+		return cfg.Pin
 	}
-	n, e := rand.Int(rand.Reader, big.NewInt(1000000))
-	if e != nil {
-		panic(e)
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		panic(err)
 	}
 	cfg.Pin = fmt.Sprintf("%06d", n)
-	if err == nil {
-		os.MkdirAll(filepath.Dir(path), 0o700)
-		b, _ := json.Marshal(cfg)
-		os.WriteFile(path, b, 0o600)
-	}
+	b, _ := json.Marshal(cfg)
+	os.WriteFile(path, b, 0o600)
 	return cfg.Pin
 }
 
@@ -327,7 +355,7 @@ func main() {
 	}
 
 	s := &server{pin: loadPin(), port: *port, clients: map[*client]bool{}}
-	s.sim = &Sim{addr: *simAddr, onError: func(e string) { s.broadcast(msg{"t": "err", "msg": e}) }}
+	s.sim = &Sim{addr: *simAddr, landings: loadLandings(), onError: func(e string) { s.broadcast(msg{"t": "err", "msg": e}) }}
 
 	fmt.Printf("\n  SIM REMOTE %s\n\n", version)
 	fmt.Printf("  On this PC:          http://localhost:%d\n", *port)

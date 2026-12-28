@@ -113,6 +113,18 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
 #home .go.alt{background:var(--key);color:var(--ink);border:1px solid var(--edge)}
 #home label{display:block;font-size:14px;color:var(--soft);margin-top:12px}
 #home input{width:100%;min-height:50px;font-size:20px;background:var(--key);border:1px solid var(--edge);border-radius:7px;color:var(--set);padding:8px 12px}
+#lscore{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:var(--deep);border-radius:12px;padding:18px 20px}
+#lscore>b{font-size:clamp(64px,18vw,104px);line-height:.95;font-weight:600;font-variant-numeric:tabular-nums}
+#lscore h2{font-size:28px;margin:0}#lscore p{margin:4px 0 0}
+#lost{list-style:none;margin:14px 0 0;padding:0;max-width:520px}#lost li{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid var(--edge);padding:8px 0}
+.good{color:var(--on)}.mid{color:var(--set)}.bad{color:var(--warn)}
+#map{height:clamp(300px,52vh,620px);border-radius:10px;z-index:0;background:var(--deep)}#map a{color:#0b5c80}
+.me svg{display:block;width:40px;height:40px;filter:drop-shadow(0 1px 2px #000)}
+#hits{display:grid;gap:6px;margin:8px 0;max-width:480px}#hits .k{text-align:left;min-height:48px}
+#place{background:var(--deep);border-radius:12px;padding:14px 16px 16px;margin-top:14px}#place h2{margin:0 0 4px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;max-width:560px;margin:10px 0}.fields label{font-size:14px;color:var(--soft)}
+.fields input,.fields select{width:100%;min-height:48px;font-size:18px;background:var(--key);border:1px solid var(--edge);border-radius:7px;color:var(--set);padding:6px 10px;display:block}
+.jump{background:var(--on);color:#10201a;border:0;font-weight:600}.jump:active{background:#4cc078}
 </style>
 </head>
 <body>
@@ -142,6 +154,7 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
 </div></div>
 <form id="lock" hidden><h1>Enter the PIN</h1><p id="lockmsg">It is shown in the Sim Remote window on your PC.</p><input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN"><button class="k">Connect</button></form>
 <script src="profiles.js"></script>
+<script src="landing.js"></script>
 <script src="demo.js"></script>
 <script>{
 const $=(s,r=document)=>r.querySelector(s), main=$('#main');
@@ -154,7 +167,9 @@ const hdg=v=>v==null?'–':String((Math.round(v)%360+360)%360||360).padStart(3,'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---- connection
-let demo=null;const LAMPS={};         // LAMPS: which light each switch command flips
+let demo=null,appVer='';
+const newApp=()=>!!demo||!appVer||+appVer.split('.')[1]>=3||+appVer.split('.')[0]>1;
+const LAMPS={};         // LAMPS: which light each switch command flips
 const raw=o=>{if(demo)demo.send(o);else if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else toast('Not connected to Sim Remote.')};
 const ev=(n,v=0)=>raw({t:'ev',n,v:Math.round(v)});
 const axis=(n,v)=>{if(demo)demo.send({t:'axis',n,v});else if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:'axis',n,v:Math.round(v*1000)/1000}))};
@@ -168,7 +183,8 @@ function handle(m){
     if(m.t==='data'){D=m.d||{};live=m.on;status(m);pick(m);if(m.c)for(const k in m.c){V[k]=m.c[k];(rows[k]||[]).forEach(f=>f())}for(const f of watch)f()}
     else if(m.t==='cockpit'){ctls=m.list||[];V={};for(const c of ctls)V[c.h]=c.v;drawCtls()}
     else if(m.t==='err')toast(m.msg);
-    else if(m.t==='info')showInfo(m);
+    else if(m.t==='info'){appVer=m.version;showInfo(m);hooks.forEach(f=>f())}
+    else if(m.t==='landings')gotLandings(m);
     else if(m.t==='auth'){locked=true;$('#lock').hidden=false;$('#lockmsg').textContent={needed:'It is shown in the Sim Remote window on your PC.',wrong:'That PIN is not right. Check the Sim Remote window on your PC.',locked:'Too many wrong PINs. Wait a minute, then try again.'}[m.why];$('#pin').focus()}
 }
 function connect(){
@@ -277,10 +293,10 @@ for(const [n,f] of [['Speed kt',()=>num(D.ias)],['Altitude ft',()=>num(D.alt)],[
   const d=el('div','',n),s=el('span','','–');d.prepend(s);$('#strip').append(d);watch.push(()=>s.textContent=f())}
 
 // ---- tabs
-const tabs={};
+const tabs={},onShow={};
 function tab(name,...kids){const s=el('section');s.id='t-'+name.toLowerCase().replace(/\W+/g,'-');s.setAttribute('role','tabpanel');s.append(...kids);s.hidden=true;main.append(s);
   const b=el('button','',name);b.setAttribute('role','tab');b.onclick=()=>show(name);$('#tabs').append(b);tabs[name]={s,b};return s}
-function show(name){letGo();if(!tabs[name]||tabs[name].b.hidden)name='Fly';cur=name;for(const k in tabs){tabs[k].s.hidden=k!==name;tabs[k].b.setAttribute('aria-selected',k===name)}tabs[name].b.scrollIntoView({inline:'center',block:'nearest'});main.scrollTop=0;store.set('tab',name)}
+function show(name){letGo();if(!tabs[name]||tabs[name].b.hidden)name='Fly';cur=name;for(const k in tabs){tabs[k].s.hidden=k!==name;tabs[k].b.setAttribute('aria-selected',k===name)}tabs[name].b.scrollIntoView({inline:'center',block:'nearest'});main.scrollTop=0;store.set('tab',name);onShow[name]?.()}
 
 const gearLights=()=>{const g=el('div','gears');for(const [k,n] of [['gearL','Left'],['gearN','Nose'],['gearRt','Right']]){const s=el('span','',n);g.append(s);watch.push(()=>{const p=D[k];s.className=p>=99?'dn':p>1?'mv':'';s.title=p>=99?'Down':p>1?'Moving':'Up'})}return g};
 const fuelTxt=el('div','read');
@@ -353,6 +369,75 @@ relabel();
     [['Main door or canopy',{ev:'TOGGLE_AIRCRAFT_EXIT'}],()=>true]].map(([a,f])=>when(key(...a),f)));
   const id=(e,i)=>{e.id=i;return e},c1=id(el('div','cols'),'mine'),c2=id(el('div','cols'),'keen');
   tab('This plane',n,sub,sp,g,id(h('Pinned cockpit controls'),'mineh'),c1,id(h('From this cockpit'),'keenh'),c2,h('Profile'),sel);
+}
+
+// ---- airports, loaded the first time they're needed
+let airports=null,loading=null;
+const getAirports=()=>loading??=fetch('airports.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(a=>airports=a).catch(()=>{loading=null;toast('Couldn’t load the airport list. Check the connection and try again.');throw 0});
+const oldApp=()=>{const p=el('p','','This needs Sim Remote 1.3.0 or newer on your PC. Download the latest version, close the old window and run the new one.');when(p,()=>!newApp());return p};
+
+{ // Landings
+  const box=el('div');box.id='lscore';const big=el('b'),txt=el('div'),word=el('h2'),where=el('p');txt.append(word,where);box.append(big,txt);
+  const sp=el('div','specs'),lost=el('ul'),none=el('p','','Land the plane and your score appears here. Every landing is measured, from any tab.'),T=el('table'),tb=el('tbody');lost.id='lost';
+  T.innerHTML='<thead><tr><th>Landing</th><th>Down at</th><th>Score</th></tr></thead>';T.append(tb);const past=h('Past landings'),avg=el('p');
+  let list=[],pick=-1;
+  const plane=l=>findProfile(l.plane)?.name||l.plane||'Aircraft',tone=s=>s>=85?'good':s>=50?'mid':'bad';
+  const rate=l=>{const r=airports&&findRunway(l,airports);return{l,r,...scoreLanding(l,r,findProfile(l.plane)?.kind||(l.plane===title?P.kind:''))}};
+  const draw=()=>{const all=list.map(rate),n=all.length,s=all[pick<0?n-1:pick];
+    none.hidden=!!n;for(const e of [box,sp,lost,past,T,avg,clr])e.hidden=!n;if(!n)return;
+    const l=s.l;big.textContent=s.score;big.className=tone(s.score);word.textContent=s.word;
+    where.textContent=plane(l)+(s.r?`, ${s.r.airport[1]}, runway ${s.r.name}`:'')+`. ${new Date(l.time).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`;
+    sp.replaceChildren(...[[num(l.rate)+' ft/min','Touchdown rate'],[num(l.g,2)+' G','G-force'],[num(l.ias)+' kt','Speed'],[num(l.pitch,1)+'°','Nose up'],[num(Math.abs(l.bank),1)+'°','Bank'],[l.bounces,'Bounces'],...(s.r?[[num(Math.abs(s.r.off))+' ft','Off centerline'],[num(Math.max(0,s.r.along))+' ft','Down the runway']]:[])].map(([v,t])=>{const d=el('div','',t);d.prepend(el('b','',v));return d}));
+    lost.replaceChildren(...(s.lost.length?s.lost.map(([w,p])=>{const li=el('li','',w);li.append(el('span','bad','−'+p));return li}):[el('li','','No points lost')]));
+    avg.textContent=`Best ${Math.max(...all.map(x=>x.score))}, average ${num(all.reduce((a,x)=>a+x.score,0)/n)}, ${n} ${n===1?'landing':'landings'}.`;
+    tb.replaceChildren(...all.map((x,i)=>{const r=el('tr'),c=el('td'),b=el('button','k',plane(x.l));b.type='button';b.style.minHeight='44px';b.append(el('small','',x.r?`${x.r.airport[0]} runway ${x.r.name}`:new Date(x.l.time).toLocaleDateString()));b.onclick=()=>{pick=i;draw();main.scrollTop=0};c.append(b);r.append(c,el('td','',num(x.l.rate)+' ft/min'),el('td',tone(x.score),x.score));return r}).reverse())};
+  const clr=key('Clear landings',{do:()=>{if(confirm('Delete all your saved landings?'))raw({t:'clear'})}});clr.style.marginTop='14px';
+  var gotLandings=m=>{list=m.list||[];pick=-1;draw();if(!list.length)return;
+    getAirports().catch(()=>{}).then(()=>{draw();if(m.new){const s=rate(list.at(-1));toast(`Landing score ${s.score}. ${s.word}, ${num(s.l.rate)} ft/min.`)}})};
+  tab('Landings',oldApp(),none,box,sp,lost,past,avg,T,clr);draw();
+}
+
+{ // Map
+  const find=el('input','find'),hits=el('div'),mapEl=el('div'),pl=el('div'),ph=el('h2','','Pick a place'),pd=el('p'),F=el('div','fields'),go=el('div','grid'),rowB=el('div','grid');
+  find.type='search';find.id='apt';find.placeholder='Search airport, city or code';find.setAttribute('aria-label','Search airports');find.autocomplete='off';hits.id='hits';mapEl.id='map';pl.id='place';rowB.style.marginTop='12px';
+  const field=(id,label,tag='input')=>{const l=el('label','',label),i=el(tag);i.id=id;if(tag==='input'){i.inputMode='numeric';i.autocomplete='off';i.onfocus=()=>i.select()}l.append(i);F.append(l);return i};
+  const rw=field('m-r','Runway','select'),fa=field('m-a','Altitude (feet)'),fh=field('m-h','Heading (degrees)'),fs=field('m-s','Speed (knots)');
+  let map,me,pin,target=null,back=null;
+  // A sensible speed for arriving in the air.
+  const slow=()=>{const d=DEMO_PLANES[P.name];return Math.round(D.vs0>20?D.vs0*1.35:({airliner:145,jet:130})[P.kind]||(d?.ias?d.ias*.62:80))};
+  const cruise=()=>Math.round(D.ias>40?D.ias:(DEMO_PLANES[P.name]?.ias||110)*.9);
+  const jump=(p,what)=>{if(!live)return toast('Connect to Flight Simulator first.');if(D.lat!=null)back={lat:D.lat,lon:D.lon,alt:D.alt,hdg:D.hdgT??D.hdg,spd:D.ground?0:Math.max(0,D.ias||0),ground:!!D.ground,elev:D.alt};
+    raw({t:'tp',...p,spd:Math.round(p.spd||0)});toast('Jumping to '+what+'.');bk.hidden=!back;if(map)map.setView([p.lat,p.lon],Math.max(map.getZoom(),11))};
+  const end=()=>target?.ends?.[+rw.value];
+  const onRwy=key('On the runway',{do:()=>{const r=end(),q=ahead(r.lat,r.lon,r.hdg,50);jump({lat:q[0],lon:q[1],alt:target.elev,hdg:r.hdg,spd:0,ground:true,elev:target.elev},`runway ${r.name}`)}});
+  const fin=nm=>key(nm+' miles out, lined up',{do:()=>{const r=end(),q=ahead(r.lat,r.lon,r.hdg,-nm*1852);jump({lat:q[0],lon:q[1],alt:Math.round(target.elev+50+nm*318),hdg:r.hdg,spd:slow(),ground:false,elev:target.elev},`${nm} miles from runway ${r.name}`)}});
+  const over=key('Jump here in the air',{do:()=>{const a=parseFloat(fa.value),h=parseFloat(fh.value),s=parseFloat(fs.value);if(!(a>=-1000&&a<=60000)||!(h>=0&&h<=360)||!(s>=0&&s<=700))return toast('Check the altitude, heading and speed.');jump({lat:target.lat,lon:target.lon,alt:a,hdg:h,spd:s,ground:false,elev:target.elev},target.name)}});
+  const f3=fin(3),f10=fin(10);for(const b of [onRwy,f3,f10,over])b.classList.add('jump');
+  const bk=key('Go back to where I was',{do:()=>jump(back,'where you were')}),ctr=key('Show my plane',{do:()=>D.lat==null?toast('Waiting for Flight Simulator.'):map&&map.setView([D.lat,D.lon],Math.max(map.getZoom(),10))});bk.hidden=true;
+  go.append(onRwy,f3,f10,over);rowB.append(ctr,bk);
+  const pickPlace=t=>{target=t;ph.textContent=t.name;const n=t.ends?.length;pd.textContent=t.elev!=null?`${num(t.elev)} feet above sea level.`:'Heights are above sea level, so go higher near mountains.';
+    rw.replaceChildren(...(t.ends||[]).map((r,i)=>{const o=el('option','',`${r.name}${r.len?`, ${num(r.len)} ft`:''}`);o.value=i;return o}));
+    rw.parentElement.hidden=onRwy.hidden=f3.hidden=f10.hidden=!n||P.kind==='balloon';F.hidden=false;over.hidden=false;
+    fa.value=Math.round(Math.max(t.elev!=null?t.elev+3000:5000,D.ground?0:D.alt||0)/100)*100;fh.value=hdg(D.hdgT??D.hdg??360);fs.value=cruise();
+    if(map){pin??=L.marker([0,0],{icon:L.divIcon({className:'',html:'<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39C15 39 2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25z" fill="#ff8a70" stroke="#1d262b" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#1d262b"/></svg>',iconSize:[30,40],iconAnchor:[15,39]})}).addTo(map);pin.setLatLng([t.lat,t.lon])}};
+  const airport=a=>{hits.replaceChildren();find.value='';pickPlace({name:`${a[1]} (${a[0]})`,lat:a[4],lon:a[5],elev:a[6],ends:runwayEnds(a)});map?.setView([a[4],a[5]],13)};
+  const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ');
+  let st;find.oninput=()=>{clearTimeout(st);st=setTimeout(async()=>{const q=plain(find.value).trim();if(q.length<2)return hits.replaceChildren();
+    try{await getAirports()}catch{return}
+    const w=q.split(' '),res=[];for(const a of airports){const code=a[0].toLowerCase(),iata=a[9].toLowerCase(),t=a.t??=plain(`${a[1]} ${a[2]} ${code} ${iata}`);const e=code===q||iata===q;if(e||w.every(x=>(' '+t).includes(' '+x)))res.push([e?9:a[7],a])}
+    res.sort((x,y)=>y[0]-x[0]);hits.replaceChildren(...(res.length?res.slice(0,8).map(([,a])=>{const b=el('button','k',a[1]);b.type='button';b.append(el('small','',[a[0],a[2],a[3]].filter(Boolean).join(', ')));b.onclick=()=>airport(a);return b}):[el('p','','No airport matches that.')]))},180)};
+  const s=tab('Map',oldApp(),find,hits,mapEl,pl,rowB,el('p','','Save your flight before your first jump. One developer reported that moving the plane this way froze Flight Simulator 2024.'));
+  pl.append(ph,pd,F,go);pd.textContent='Tap the map or search for an airport.';for(const e of [F,onRwy,f3,f10,over])e.hidden=true;
+  hooks.push(()=>{for(const e of [find,mapEl,pl,rowB])e.hidden=!newApp()});
+  let making;const load=(t,a)=>new Promise((ok,no)=>{const e=el(t);Object.assign(e,a,{onload:ok,onerror:no});document.head.append(e)});
+  onShow.Map=async()=>{if(map){map.invalidateSize();return}if(making)return;making=1;
+    try{await Promise.all([load('link',{rel:'stylesheet',href:'leaflet.css'}),load('script',{src:'leaflet.js'})])}catch{making=0;return toast('Couldn’t load the map.')}
+    map=L.map(mapEl,{worldCopyJump:true}).setView(D.lat!=null?[D.lat,D.lon]:[30,-40],D.lat!=null?10:2);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(map);
+    map.on('click',e=>{const p=e.latlng.wrap();pickPlace({name:`${Math.abs(p.lat).toFixed(3)}° ${p.lat<0?'south':'north'}, ${Math.abs(p.lng).toFixed(3)}° ${p.lng<0?'west':'east'}`,lat:p.lat,lon:p.lng})});
+    const paint=()=>{if(D.lat==null||tabs.Map.s.hidden)return;if(!me){me=L.marker([D.lat,D.lon],{interactive:false,icon:L.divIcon({className:'me',iconSize:[40,40],iconAnchor:[20,20],html:'<svg viewBox="0 0 40 40"><path d="M20 3c2 0 3 3 3 6v6l14 8v4l-14-4v8l5 4v3l-8-2-8 2v-3l5-4v-8L3 27v-4l14-8V9c0-3 1-6 3-6z" fill="#fff" stroke="#1d262b" stroke-width="1.6"/></svg>'})}).addTo(map);map.setView([D.lat,D.lon],10)}
+      me.setLatLng([D.lat,D.lon]);me.getElement().firstChild.style.transform=`rotate(${D.hdgT??D.hdg??0}deg)`};
+    watch.push(paint);paint()};
 }
 
 tab('Autopilot',
@@ -442,7 +527,7 @@ when(tabs['Autopilot'].b,()=>!has('x'));when(tabs['Engines & power'].b,()=>D.eng
   const m=location.hostname.match(/^(.+)\.github\.io$/),repo=location.pathname.split('/')[1];
   if(m)$('#dl').href=`https://github.com/${m[1]}/${repo}/releases/latest/download/SimRemote.exe`;
   $('#home').hidden=false;$('#fa').value=store.get('addr','');$('#fp').value=store.get('addrpin','');
-  const openDemo=n=>{demo?.stop();const old=ws;ws=null;old?.close();demo=null;letGo();$('#demop').value=n;$('#home').hidden=true;$('#demobar').hidden=false;demo=startDemo(n,LAMPS,handle)};
+  const openDemo=n=>{demo?.stop();const old=ws;ws=null;old?.close();demo=null;letGo();$('#demop').value=n;$('#home').hidden=true;$('#demobar').hidden=false;demo=startDemo(n,LAMPS,handle);hooks.forEach(f=>f())};
   for(const [t,...k] of [['Airliners and transports','airliner'],['Jets','jet'],['Turboprops','turboprop'],['Propeller planes','piston'],['Helicopters','heli'],['Gliders','glider'],['Electric air taxis','evtol'],['Balloon and airship','balloon','airship']]){
     const g=el('optgroup');g.label=t;PROFILES.filter(p=>k.includes(p.kind)).map(p=>p.name).sort().forEach(n=>g.append(el('option','',n)));$('#demop').append(g)}
   $('#try').onclick=()=>{openDemo('Cessna 172 Skyhawk');show('Fly')};$('#demop').onchange=e=>openDemo(e.target.value);

@@ -35,6 +35,19 @@ test('every aircraft has a working example', () => {
     assert.equal(last.stall, 0, name);
   }
 });
+test('landing scores and runway finding', () => {
+  const { scoreLanding, findRunway, runwayEnds, ahead } = require('../web/landing.js');
+  const airports = JSON.parse(require('node:fs').readFileSync(__dirname + '/../web/airports.json'));
+  const sea = airports.find(a => a[0] === 'KSEA'), r = runwayEnds(sea).find(x => x.name === '16C');
+  assert.ok(Math.abs(r.hdg - 180) < 1.5, r.hdg);
+  const [lat, lon] = ahead(r.lat, r.lon, r.hdg, 300);
+  const l = { lat, lon, hdg: 180, trk: 180, ias: 130, gs: 130, rate: 120, g: 1.15, pitch: 4, bank: 0, bounces: 0 };
+  const f = findRunway(l, airports);
+  assert.equal(f.name, '16C'); assert.ok(Math.abs(f.along - 984) < 15 && Math.abs(f.off) < 5);
+  assert.equal(scoreLanding(l, f, 'airliner').score, 100);
+  assert.ok(scoreLanding({ ...l, rate: 900, g: 2.2, bounces: 2 }, f, 'airliner').score < 20);
+  assert.equal(findRunway({ ...l, lat: 0, lon: -30 }, airports), null);
+});
 test('unknown aircraft get no named profile, then a fitting basic one', () => {
   for (const s of ['', 'Mooney M20R Ovation', 'Piper PA-28 Arrow III', 'BAe 146-300', 'Concorde', 'PMDG 777-300ER', 'Fenix Something', 'Passengers', 'Vans RV-14'])
     assert.equal(findProfile(s, ''), null, s);

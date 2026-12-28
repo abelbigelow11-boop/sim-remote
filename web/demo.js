@@ -141,12 +141,20 @@ function startDemo(name, lamps, onMessage) {
   if (heli) Object.assign(p, { rotor: 100, collective: 60 });
   const shown = Math.min(4, p.engines);   // the page has levers for up to four
   const d = {
-    vs: 0, hdg: 270, pitch: 0, bank: 0, ground: 0, elevator: 0, aileron: 0, rudder: 0, gear: 1, gearN: 100, gearL: 100, gearRt: 100,
+    vs: 0, hdg: 270, pitch: 0, bank: 0, ground: 0, elevator: 0, aileron: 0, rudder: 0, brakeL: 0, brakeR: 0, gear: 1, gearN: 100, gearL: 100, gearRt: 100,
     flaps: 0, flapOk: 1, apOk: +!profile.f.includes('x'), tail: +profile.f.includes('t'), spoiler: 0, thr1: 65, thr2: 65, thr3: 65, thr4: 65, mix: 90, prop: 100, run1: 1, run2: 1, run3: 1, run4: 1, trimE: 0, trimA: 0, trimR: 0,
     apHdgV: 270, apAltV: p.alt, apVsV: 500, apSpdV: p.ias, batt: 1, altr: 1, avio: 1, lNav: 1, lBeacon: 1, lStrobe: 1, windDir: 240, windKt: 9,
     com1: 118.3, com1s: 121.5, com2: 124.85, com2s: 122.8, nav1: 110.5, nav1s: 113.9, nav2: 108.2, nav2s: 115.1, obs1: 270, xpdr: 1200, baro: 29.92, rate: 1, camera: 2,
   };
   Object.assign(d, p);
+  // Starts near Seattle, with two past landings to look at.
+  let gnd = Math.min(400, p.alt - 40), air = 20;
+  Object.assign(d, { lat: 47.55, lon: -122.31, hdgT: 270, trk: 270, g: 1, gs: p.ias });
+  const ago = h => new Date(Date.now() - h * 36e5).toISOString();
+  let landings = [
+    { time: ago(26), plane: name, lat: 47.45745, lon: -122.30793, hdg: 179, trk: 180, ias: p.ias * .6, gs: p.ias * .62, rate: 412, g: 1.62, pitch: 3.1, bank: -4.8, bounces: 1 },
+    { time: ago(3), plane: name, lat: 47.46012, lon: -122.31782, hdg: 180, trk: 181, ias: p.ias * .57, gs: p.ias * .58, rate: 138, g: 1.18, pitch: 4.6, bank: .8, bounces: 0 },
+  ];
   if (p.gearR) { d.gear = 0; d.gearN = d.gearL = d.gearRt = 0; }
   let paused = false, changed = {};
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -202,17 +210,33 @@ function startDemo(name, lamps, onMessage) {
     d.pitch = -ease(-d.pitch, pitch, 14 * dt);
     d.hdg = (d.hdg + (Math.tan(-d.bank * Math.PI / 180) * 1091 / Math.max(d.ias, 40) + d.rudder * 4) * dt + 360) % 360;
     d.vs = -d.pitch * d.ias * 1.7 + (heli ? (power - 60) * 25 : 0);
-    d.alt = clamp(d.alt + d.vs / 60 * dt, 0, 45000);
-    const want = clamp(p.ias * (on ? .55 + power / 145 : .5) + d.pitch * p.ias / 45 - d.flaps * p.ias / (d.flapsN || 1) * .12 - d.spoiler * p.ias / 600, 0, p.ias * 1.6);
-    d.ias = ease(d.ias, want, p.ias / 40 * dt);
-    d.gs = d.ias * (1 + d.alt / 60000); d.agl = Math.max(0, d.alt - Math.min(900, p.alt / 2));
-    d.stall = +(!heli && kind !== 'balloon' && kind !== 'airship' && kind !== 'evtol' && d.ias < p.ias * .42);
+    if (d.ground) {                        // rolling: lift off with speed and nose up, or a helicopter pulling up
+      if (heli ? power > 65 : d.pitch < -2 && d.ias > p.ias * .5) { d.ground = 0; air = 0; }
+      else { d.vs = 0; d.bank = 0; d.pitch = Math.min(0, d.pitch); }
+    } else air += dt;
+    d.alt = clamp(d.alt + d.vs / 60 * dt, gnd, 45000);
+    if (!d.ground && d.alt <= gnd && d.vs < 0) {
+      if (air > 10) {
+        landings.push({ time: new Date().toISOString(), plane: name, lat: d.lat, lon: d.lon, hdg: d.hdg, trk: d.hdg, ias: d.ias, gs: d.gs, rate: -d.vs, g: 1 - d.vs / 900, pitch: -d.pitch, bank: -d.bank, bounces: 0 });
+        onMessage({ t: 'landings', list: landings, new: true });
+      }
+      d.ground = 1; d.vs = 0;
+    }
+    const go = d.gs * .5144 * dt;
+    d.lat = clamp(d.lat + go * Math.cos(d.hdg * Math.PI / 180) / 111320, -85, 85);
+    d.lon = ((d.lon + go * Math.sin(d.hdg * Math.PI / 180) / (111320 * Math.cos(d.lat * Math.PI / 180)) + 540) % 360) - 180;
+    d.hdgT = d.trk = d.hdg;
+    const want = d.ground && power < 20 ? 0 : clamp(p.ias * (on ? .55 + power / 145 : .5) + d.pitch * p.ias / 45 - d.flaps * p.ias / (d.flapsN || 1) * .12 - d.spoiler * p.ias / 600, 0, p.ias * 1.6);
+    d.ias = ease(d.ias, want, p.ias / (d.ground ? 12 : 40) * dt * (d.brakeL ? 3 : 1));
+    d.gs = d.ias * (1 + d.alt / 60000); d.agl = d.alt - gnd;
+    d.stall = +(!d.ground && !heli && kind !== 'balloon' && kind !== 'airship' && kind !== 'evtol' && d.ias < p.ias * .42);
     for (const k of ['gearN', 'gearL', 'gearRt']) d[k] = ease(d[k], d.gear * 100, 18 * dt);
     for (let i = 1; i <= 4; i++) { const r = i <= shown && d['run' + i]; d['rpm' + i] = r ? 900 + d['thr' + i] * 17 : 0; d['n1' + i] = r ? 22 + d['thr' + i] * .75 : 0; d['ff' + i] = r ? d.fuelCap / 9 * (.2 + d['thr' + i] / 100) : 0; }
     onMessage({ t: 'data', on: true, plane: name, paused, d: { ...d }, c: changed }); changed = {};
   }
 
   onMessage({ t: 'cockpit', list: DEMO_CONTROLS[kind].map((n, i) => ({ h: String(i + 1), n, v: 0 })) });
+  onMessage({ t: 'landings', list: landings });
   step();
   const timer = setInterval(step, 100);
   return {
@@ -220,6 +244,13 @@ function startDemo(name, lamps, onMessage) {
     send(m) {
       if (m.t === 'ev') event(m.n, m.v);
       else if (m.t === 'axis') { if (m.n in d) d[m.n] = m.v; }
+      else if (m.t === 'clear') { landings = []; onMessage({ t: 'landings', list: landings }); }
+      else if (m.t === 'tp') {
+        gnd = m.ground ? m.alt : m.elev != null ? Math.min(m.elev, m.alt - 50) : 0;
+        Object.assign(d, { lat: m.lat, lon: m.lon, alt: m.alt, hdg: m.hdg, ias: m.spd, ground: +m.ground, pitch: 0, bank: 0, vs: 0 }); air = 0;
+        if (m.ground) for (let i = 1; i <= 4; i++) d['thr' + i] = 0;
+        if (m.ground && heli) d.collective = 0;
+      }
       else if (m.t === 'in') changed[m.h] = m.v;
     },
   };

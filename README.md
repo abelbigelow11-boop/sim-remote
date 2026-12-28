@@ -25,6 +25,8 @@ GitHub Pages must publish from **main** and **/ (root)**. If you fork this, chan
 | --- | --- |
 | Fly | Stick, rudder, throttle, brakes, gear, flaps, trim |
 | This plane | Extras that suit the aircraft you're flying |
+| Landings | A score for every touchdown, with the reasons, and your past landings |
+| Map | Jump to any point, onto a runway, or lined up on approach |
 | Autopilot | Modes, heading, altitude, climb rate, speed |
 | Gear & flaps | Gear, flaps, spoilers, parking brake, trim |
 | Engines & power | Throttle per engine, propeller, mixture, start, electrics, ice protection |
@@ -46,6 +48,10 @@ If an aircraft is recognized wrongly, pick its profile at the bottom of **This p
 - If a phone loses its connection, the stick, rudder and brakes are released.
 - Devices other than the PC need the six-digit PIN. Traffic stays on your own network, unencrypted; don't forward the port to the internet.
 - Flight Simulator on Xbox is not supported.
+
+## Data
+
+Airports and runways come from the public-domain [OurAirports](https://ourairports.com/data/) data (`tools/airports.py` rebuilds the list). The map uses [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright), and needs internet access.
 
 ## Build it yourself
 

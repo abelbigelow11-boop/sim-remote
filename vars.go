@@ -97,6 +97,13 @@ var simVars = []simVar{
 	{"xpdr", "TRANSPONDER CODE:1", "number"},
 	{"baro", "KOHLSMAN SETTING HG", "inHg"},
 
+	{"lat", "PLANE LATITUDE", "degrees"},
+	{"lon", "PLANE LONGITUDE", "degrees"},
+	{"hdgT", "PLANE HEADING DEGREES TRUE", "degrees"},
+	{"trk", "GPS GROUND TRUE TRACK", "degrees"},
+	{"g", "G FORCE", "gforce"},
+	{"tdV", "PLANE TOUCHDOWN NORMAL VELOCITY", "feet per second"},
+
 	{"apOk", "AUTOPILOT AVAILABLE", "bool"},
 	{"tail", "IS TAIL DRAGGER", "bool"},
 	{"spoilOk", "SPOILER AVAILABLE", "bool"},

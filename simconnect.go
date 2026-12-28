@@ -45,6 +45,7 @@ const (
 
 	typeFloat64   = 4
 	typeString256 = 9
+	typeInitPos   = 12
 
 	unused = 0xffffffff
 )
@@ -118,6 +119,16 @@ func (s *simConn) setData(def uint32, name string, v float64) error {
 	return s.send(opSetData, name, def, uint32(0), uint32(0), uint32(1), uint32(8), v)
 }
 
+// place moves the aircraft (the SDK's SIMCONNECT_DATA_INITPOSITION).
+func (s *simConn) place(p Place) error {
+	ground := uint32(0)
+	if p.Ground {
+		ground = 1
+	}
+	return s.send(opSetData, "Initial Position", uint32(defPos), uint32(0), uint32(0), uint32(1), uint32(56),
+		p.Lat, p.Lon, p.Alt, float64(0), float64(0), p.Heading, ground, int32(p.Speed))
+}
+
 func (s *simConn) subscribe(id uint32, name string) error {
 	return s.send(opSubscribeSys, name, id, str256(name))
 }
@@ -168,9 +179,19 @@ func cstr(b []byte) string {
 }
 
 const (
-	defMain, defTitle, defAxis = 1, 2, 100
-	evPause, evFirst           = 1, 1000
+	defMain, defTitle, defPos, defAxis = 1, 2, 3, 100
+	evPause, evFirst                   = 1, 1000
 )
+
+// Place is somewhere to move the aircraft to.
+type Place struct {
+	Lat     float64 `json:"lat"`
+	Lon     float64 `json:"lon"`
+	Alt     float64 `json:"alt"` // feet above sea level
+	Heading float64 `json:"hdg"` // true degrees
+	Speed   float64 `json:"spd"` // knots
+	Ground  bool    `json:"ground"`
+}
 
 // Input is one of the aircraft's own cockpit controls.
 type Input struct {
@@ -184,23 +205,26 @@ type Input struct {
 type Sim struct {
 	addr string // optional host:port override
 
-	mu        sync.Mutex
-	conn      *simConn
-	simName   string
-	aircraft  string
-	atcModel  string
-	category  string
-	inputs    []*Input
-	byHash    map[uint64]*Input
-	listGen   uint32             // request id of the current cockpit control list
-	listVer   int                // bumped when the list changes
-	changed   map[string]float64 // values since the last broadcast
-	paused    bool
-	values    map[string]float64
-	eventIDs  map[string]uint32
-	onError   func(string)
-	lastError map[string]time.Time
-	lastDial  string
+	mu         sync.Mutex
+	conn       *simConn
+	simName    string
+	aircraft   string
+	atcModel   string
+	category   string
+	inputs     []*Input
+	byHash     map[uint64]*Input
+	listGen    uint32             // request id of the current cockpit control list
+	listVer    int                // bumped when the list changes
+	changed    map[string]float64 // values since the last broadcast
+	paused     bool
+	values     map[string]float64
+	eventIDs   map[string]uint32
+	onError    func(string)
+	track      tracker
+	landings   []Landing
+	landingVer int
+	lastError  map[string]time.Time
+	lastDial   string
 }
 
 func (m *Sim) run() {
@@ -211,6 +235,7 @@ func (m *Sim) run() {
 		m.conn, m.values, m.aircraft, m.simName, m.paused = nil, nil, "", "", false
 		m.atcModel, m.category = "", ""
 		m.clearInputs()
+		m.track = tracker{}
 		m.mu.Unlock()
 		if was {
 			fmt.Println("  Disconnected from the simulator:", err)
@@ -292,6 +317,7 @@ func (m *Sim) setup(s *simConn, name string) error {
 	for _, n := range []string{"TITLE", "ATC MODEL", "CATEGORY"} {
 		s.addToDef(defTitle, n, "", typeString256, unused)
 	}
+	s.addToDef(defPos, "Initial Position", "", typeInitPos, unused)
 	for i, a := range axes {
 		s.addToDef(defAxis+uint32(i), a.name, a.unit, typeFloat64, unused)
 	}
@@ -427,6 +453,7 @@ func (m *Sim) data(s *simConn, b []byte) {
 		}
 		if t[0] != m.aircraft {
 			m.clearInputs()
+			m.track = tracker{}
 			m.listGen += 10000
 			go m.newAircraft(s, t[0])
 			if t[0] != "" {
@@ -440,9 +467,14 @@ func (m *Sim) data(s *simConn, b []byte) {
 			v := math.Float64frombits(binary.LittleEndian.Uint64(p[4:]))
 			p = p[12:]
 			if int(id) < len(simVars) && !math.IsNaN(v) && !math.IsInf(v, 0) {
-				m.values[simVars[id].key] = math.Round(v*1e4) / 1e4
+				round := 1e4
+				if k := simVars[id].key; k == "lat" || k == "lon" {
+					round = 1e7
+				}
+				m.values[simVars[id].key] = math.Round(v*round) / round
 			}
 		}
+		m.trackLanding()
 	}
 }
 
@@ -490,6 +522,26 @@ func (m *Sim) event(name string, value int32) error {
 	}
 	m.mu.Unlock()
 	return s.transmit(id, name, value)
+}
+
+func (m *Sim) teleport(p Place) error {
+	for _, x := range []float64{p.Lat, p.Lon, p.Alt, p.Heading, p.Speed} {
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return errors.New("that isn't a valid place")
+		}
+	}
+	if math.Abs(p.Lat) > 89.9 || math.Abs(p.Lon) > 180 || p.Alt < -2000 || p.Alt > 100000 || p.Speed < 0 || p.Speed > 1000 {
+		return errors.New("that isn't a valid place")
+	}
+	p.Heading = math.Mod(math.Mod(p.Heading, 360)+360, 360)
+	m.mu.Lock()
+	s := m.conn
+	m.track = tracker{} // arriving on a runway isn't a landing
+	m.mu.Unlock()
+	if s == nil {
+		return errors.New("the simulator isn't connected")
+	}
+	return s.place(p)
 }
 
 func (m *Sim) axis(key string, v float64) error {

@@ -16,6 +16,7 @@ jobs:
         with: { go-version-file: go.mod }
       - run: node --test test/profiles.test.js
       - run: go vet ./...
+      - run: go test ./...
       - run: ./build.sh
       - run: cd dist && sha256sum SimRemote.exe > SimRemote.exe.sha256
       - uses: actions/upload-artifact@v4
