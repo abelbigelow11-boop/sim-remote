@@ -125,11 +125,18 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;max-width:560px;margin:10px 0}.fields label{font-size:14px;color:var(--soft)}
 .fields input,.fields select{width:100%;min-height:48px;font-size:18px;background:var(--key);border:1px solid var(--edge);border-radius:7px;color:var(--set);padding:6px 10px;display:block}
 .jump{background:var(--on);color:#10201a;border:0;font-weight:600}.jump:active{background:#4cc078}
+body.browse #tabs button:not(.net),body.browse #strip{display:none}#browse{display:none;margin-left:auto;min-height:40px}body.browse #browse{display:block}
+.card{background:var(--deep);border-radius:12px;padding:16px 18px 18px;margin:0 0 14px}.card h2{margin:0 0 4px}.card p{margin:4px 0 12px}
+.list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}.list .card{margin:0}
+.sign{display:grid;gap:10px;max-width:420px}.sign label{font-size:14px;color:var(--soft)}.sign input{display:block;width:100%;min-height:50px;font-size:20px;background:var(--key);border:1px solid var(--edge);border-radius:7px;color:var(--set);padding:8px 12px}
+.opt2{display:flex;flex-wrap:wrap;gap:10px}.opt2 .k{flex:1 1 150px}
+#lb{width:100%;max-width:820px;margin-top:14px}#lb td:last-child,#lb th:last-child{text-align:right;font-variant-numeric:tabular-nums}#lb small{display:block;color:var(--soft)}#lb tr.you td{background:var(--key);font-weight:600}
+main a{color:var(--set)}
 </style>
 </head>
 <body>
 <header>
-  <div id="status"><span id="dot"></span><b id="stxt">Connecting to Sim Remote…</b><span id="alarm" role="alert"></span></div>
+  <div id="status"><span id="dot"></span><b id="stxt">Connecting to Sim Remote…</b><span id="alarm" role="alert"></span><button class="k" id="browse" type="button">Connect</button></div>
   <div id="strip"></div>
   <nav role="tablist" id="tabs"></nav>
 </header>
@@ -139,7 +146,7 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
 <div id="home" hidden><div>
   <h1>Control Flight Simulator from here</h1>
   <p>The controls on this page work through Sim Remote, a small app that runs on the Windows PC with Microsoft Flight Simulator.</p>
-  <button class="k" id="try" type="button">See an example</button>
+  <div class="opt2" style="max-width:640px"><button class="k" id="try" type="button">See an example</button><button class="k" id="golb" type="button">Leaderboard</button><button class="k" id="goch" type="button">Challenges</button><button class="k" id="goac" type="button">Sign in</button></div>
   <div class="two">
     <section><h2>On the PC with the simulator</h2>
       <p>Download Sim Remote, run it, then connect. If your browser asks to reach apps or devices on your network, choose Allow.</p>
@@ -147,14 +154,17 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
       <button class="go" id="here" type="button">Connect on this PC</button>
       <p id="hmsg" role="status"></p><p id="own" hidden>Or use <a href="http://localhost:8642/">the copy inside the app</a>. It has the same controls and landings.</p></section>
     <section><h2>On a phone or tablet</h2>
-      <p>Use the same Wi-Fi as the PC. Scan the code in the PC’s Phone &amp; settings tab, or type what the Sim Remote window shows.</p>
-      <form id="far"><label for="fa">Address</label><input id="fa" placeholder="192.168.1.20:8642" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="fp">PIN</label><input id="fp" inputmode="numeric" maxlength="6" autocomplete="off"><button class="go">Open the controls</button></form></section>
+      <p>Use the same Wi-Fi as the PC. If you’re signed in on both, this finds your PC for you.</p>
+      <button class="go" id="mypc" type="button">Connect to my PC</button><div id="pcs"></div>
+      <p>Or scan the code in the PC’s Phone &amp; settings tab, or type what the Sim Remote window shows.</p>
+      <form id="far"><label for="fa">Address</label><input id="fa" placeholder="192.168.1.20:8642" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="fp">PIN</label><input id="fp" inputmode="numeric" maxlength="6" autocomplete="off"><button class="go alt">Open the controls</button></form></section>
   </div>
   <p><a href="../docs/">What it does and how to set it up</a></p>
 </div></div>
 <form id="lock" hidden><h1>Enter the PIN</h1><p id="lockmsg">It is shown in the Sim Remote window on your PC.</p><input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN"><button class="k">Connect</button></form>
 <script src="profiles.js"></script>
 <script src="landing.js"></script>
+<script src="online.js"></script>
 <script src="demo.js"></script>
 <script>{
 const $=(s,r=document)=>r.querySelector(s), main=$('#main');
@@ -167,7 +177,8 @@ const hdg=v=>v==null?'–':String((Math.round(v)%360+360)%360||360).padStart(3,'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---- connection
-let demo=null,appVer='';
+let demo=null,appVer='',browsing=false;
+const cloud=makeCloud(store);
 const newApp=()=>!!demo||!appVer||+appVer.split('.')[1]>=3||+appVer.split('.')[0]>1;
 const LAMPS={};         // LAMPS: which light each switch command flips
 const raw=o=>{if(demo)demo.send(o);else if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else toast('Not connected to Sim Remote.')};
@@ -183,7 +194,7 @@ function handle(m){
     if(m.t==='data'){D=m.d||{};live=m.on;status(m);pick(m);if(m.c)for(const k in m.c){V[k]=m.c[k];(rows[k]||[]).forEach(f=>f())}for(const f of watch)f()}
     else if(m.t==='cockpit'){ctls=m.list||[];V={};for(const c of ctls)V[c.h]=c.v;drawCtls()}
     else if(m.t==='err')toast(m.msg);
-    else if(m.t==='info'){appVer=m.version;showInfo(m);hooks.forEach(f=>f())}
+    else if(m.t==='info'){appVer=m.version;pcInfo=m;showInfo(m);sharePc();hooks.forEach(f=>f())}
     else if(m.t==='landings')gotLandings(m);
     else if(m.t==='auth'){locked=true;$('#lock').hidden=false;$('#lockmsg').textContent={needed:'It is shown in the Sim Remote window on your PC.',wrong:'That PIN is not right. Check the Sim Remote window on your PC.',locked:'Too many wrong PINs. Wait a minute, then try again.'}[m.why];$('#pin').focus()}
 }
@@ -191,19 +202,26 @@ function connect(){
   if(demo)return;
   const sock=ws=new WebSocket(`ws://${hosted?"localhost:"+port:location.host}/ws?pin=${encodeURIComponent(pin)}`);
   lastMsg=Date.now();
-  sock.onopen=()=>{tries=0;$('#home').hidden=true};
+  sock.onopen=()=>{tries=0;browse('');$('#home').hidden=true};
   sock.onmessage=e=>{if(ws!==sock)return;lastMsg=Date.now();handle(JSON.parse(e.data))};
   sock.onclose=()=>{if(ws!==sock)return;
-    if(hosted){$('#home').hidden=false;port=8642+(port-8641)%3;if(++tries>=3)$('#hmsg').textContent='Can’t find Sim Remote on this PC. Check that its window is open and is version 1.1.0 or newer, and that this site is allowed to reach your local network. Still trying…';$('#own').hidden=tries<3}
+    if(hosted){$('#home').hidden=browsing;port=8642+(port-8641)%3;if(++tries>=3)$('#hmsg').textContent='Can’t find Sim Remote on this PC. Check that its window is open and is version 1.1.0 or newer, and that this site is allowed to reach your local network. Still trying…';$('#own').hidden=tries<3}
     D={};live=false;status({off:true});for(const f of watch)f();if(!locked)setTimeout(connect,1500)};
 }
 setInterval(()=>{if(ws?.readyState!==1)return;ws.send('{"t":"ping"}');if(Date.now()-lastMsg>5000)ws.close()},1000);
 $('#lock').onsubmit=e=>{e.preventDefault();pin=$('#pin').value.trim();store.set('pin',pin);locked=false;$('#lock').hidden=true;connect()};
 function status(m){
   $('#dot').className=live?'ok':'';
-  $('#stxt').textContent=m.off?'Sim Remote is not reachable. Retrying…':!live?'Waiting for Flight Simulator…':(m.plane||m.sim||'Connected');
+  $('#stxt').textContent=m.off?browsing?'Not connected to a simulator':'Sim Remote is not reachable. Retrying…':!live?'Waiting for Flight Simulator…':(m.plane||m.sim||'Connected');
   $('#alarm').textContent=!live?'':D.stall?'STALL':D.overspeed?'OVERSPEED':m.paused?'Paused':'';
 }
+
+// On the public site, the leaderboard, challenges, map and account work without a simulator.
+function browse(name){browsing=!!name;document.body.classList.toggle('browse',browsing);if(!name)return;$('#home').hidden=true;status({off:true});show(name)}
+$('#browse').onclick=()=>{browse('');$('#home').hidden=false;status({off:true})};
+// When signed in on the PC, keep its address where the same account can find it.
+let pcInfo=null;const onPc=hosted||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+function sharePc(){if(cloud.me&&pcInfo?.urls?.length&&onPc&&!demo)cloud.savePc(pcInfo.urls,pcInfo.pin).catch(()=>{})}
 
 // ---- building blocks
 function key(label,opt){if(opt.lamp&&opt.ev)LAMPS[opt.ev]=opt.lamp;           // {ev,val,lamp,small,hold}
@@ -374,8 +392,10 @@ relabel();
 // ---- airports, loaded the first time they're needed
 let airports=null,loading=null;
 const getAirports=()=>loading??=fetch('airports.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(a=>airports=a).catch(()=>{loading=null;toast('Couldn’t load the airport list. Check the connection and try again.');throw 0});
+const names={};                       // challenges seen so far, by id
 const oldApp=()=>{const p=el('p','','This needs Sim Remote 1.3.0 or newer on your PC. Download the latest version, close the old window and run the new one.');when(p,()=>!newApp());return p};
 
+let lastLanding,openBoard,showChallenge,approach;
 { // Landings
   const box=el('div');box.id='lscore';const big=el('b'),txt=el('div'),word=el('h2'),where=el('p');txt.append(word,where);box.append(big,txt);
   const sp=el('div','specs'),lost=el('ul'),none=el('p','','Land the plane and your score appears here. Every landing is measured, from any tab.'),T=el('table'),tb=el('tbody');lost.id='lost';
@@ -384,17 +404,30 @@ const oldApp=()=>{const p=el('p','','This needs Sim Remote 1.3.0 or newer on you
   const plane=l=>findProfile(l.plane)?.name||l.plane||'Aircraft',tone=s=>s>=850000?'good':s>=500000?'mid':'bad',pts=n=>Math.round(n).toLocaleString('en-US');
   const rate=l=>{const r=airports&&findRunway(l,airports);return{l,r,...scoreLanding(l,r,findProfile(l.plane)?.kind||(l.plane===title?P.kind:''))}};
   const draw=()=>{const all=list.map(rate),n=all.length,s=all[pick<0?n-1:pick];
-    none.hidden=!!n;for(const e of [box,sp,lost,past,T,avg,clr])e.hidden=!n;if(!n)return;
+    none.hidden=!!n;for(const e of [box,sp,lost,past,T,avg,clr,sendB])e.hidden=!n;if(!n)return;
     const l=s.l;big.textContent=pts(s.score);big.className=tone(s.score);word.textContent=s.word+', out of 1,000,000';
     where.textContent=plane(l)+(s.r?`, ${s.r.airport[1]}, runway ${s.r.name}`:'')+`. ${new Date(l.time).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`;
     sp.replaceChildren(...[[num(l.rate)+' ft/min','Touchdown rate'],[num(l.g,2)+' G','G-force'],[num(l.ias)+' kt','Speed'],[num(l.pitch,1)+'°','Nose up'],[num(Math.abs(l.bank),1)+'°','Bank'],[l.bounces,'Bounces'],...(s.r?[[num(Math.abs(s.r.off))+' ft','Off centerline'],[num(Math.max(0,s.r.along))+' ft','Down the runway']]:[])].map(([v,t])=>{const d=el('div','',t);d.prepend(el('b','',v));return d}));
     lost.replaceChildren(...(s.lost.length?s.lost.map(([w,p])=>{const li=el('li','',w);li.append(el('span','bad','−'+pts(p)));return li}):[el('li','','No points lost')]));
     avg.textContent=`Best ${pts(Math.max(...all.map(x=>x.score)))}, average ${pts(all.reduce((a,x)=>a+x.score,0)/n)}, ${n} ${n===1?'landing':'landings'}.`;
     tb.replaceChildren(...all.map((x,i)=>{const r=el('tr'),c=el('td'),b=el('button','k',plane(x.l));b.type='button';b.style.minHeight='44px';b.append(el('small','',x.r?`${x.r.airport[0]} runway ${x.r.name}`:new Date(x.l.time).toLocaleDateString()));b.onclick=()=>{pick=i;draw();main.scrollTop=0};c.append(b);r.append(c,el('td','',num(x.l.rate)+' ft/min'),el('td',tone(x.score),pts(x.score)));return r}).reverse())};
+  const sendB=key('Send to the leaderboard',{do:async()=>{const l=list[pick<0?list.length-1:pick];if(!l)return;
+    if(demo)return toast('Example landings can’t be sent. Connect to Flight Simulator and land for real.');
+    if(!cloud.me){toast('Sign in or create an account first.');return show('Account')}
+    sendB.disabled=true;try{await getAirports();const s=rate(l);if(!s.r)return toast('Only landings on a runway count for the leaderboard.');
+      const known=findProfile(l.plane),n=plane(l),boards=[];if(!['heli','evtol','balloon','airship'].includes(known?.kind))boards.push('all');if(known)boards.push('p_'+planeKey(n));
+      const c=store.get('ch',null),done=meets(c,l,s.r,n);if(done&&!(c.ends&&Date.now()>c.ends))boards.push(c.id);
+      if(!boards.length)return toast('This aircraft doesn’t have a leaderboard yet.');
+      const sent=await cloud.submit({score:s.score,rate:Math.max(0,+l.rate.toFixed(1)),g:Math.max(0,+l.g.toFixed(2)),plane:n.slice(0,60),place:`${s.r.airport[0]} runway ${s.r.name}`},boards);
+      if(!sent.length)return toast('You already have a better score there.');
+      const b=sent.includes(c?.id)?c.id:sent[0],at=(await cloud.top(b)).findIndex(x=>x.uid===cloud.me.uid)+1;
+      openBoard(b);toast(at?`Sent. You’re number ${at}${b===c?.id?' in this challenge':''}.`:'Sent.')}
+    catch(e){if(e.message)toast(e.message);if(!cloud.me)show('Account')}finally{sendB.disabled=false}}});
+  sendB.classList.add('jump');sendB.style.margin='14px 10px 0 0';lastLanding=()=>list.at(-1)?.time||'';
   const clr=key('Clear landings',{do:()=>{if(confirm('Delete all your saved landings?'))raw({t:'clear'})}});clr.style.marginTop='14px';
   var gotLandings=m=>{list=m.list||[];pick=-1;draw();if(!list.length)return;
-    getAirports().catch(()=>{}).then(()=>{draw();if(m.new){const s=rate(list.at(-1));toast(`Landing score ${pts(s.score)}. ${s.word}, ${num(s.l.rate)} ft/min.`)}})};
-  tab('Landings',oldApp(),none,box,sp,lost,past,avg,T,clr);draw();
+    getAirports().catch(()=>{}).then(()=>{draw();if(m.new){const s=rate(list.at(-1));toast(`Landing score ${pts(s.score)}. ${s.word}, ${num(s.l.rate)} ft/min.${meets(store.get('ch',null),s.l,s.r,plane(s.l))?' Challenge landing!':''}`)}})};
+  tab('Landings',oldApp(),none,box,sp,lost,sendB,past,avg,T,clr);draw();
 }
 
 { // Map
@@ -410,24 +443,26 @@ const oldApp=()=>{const p=el('p','','This needs Sim Remote 1.3.0 or newer on you
     raw({t:'tp',...p,spd:Math.round(p.spd||0)});toast('Jumping to '+what+'.');bk.hidden=!back;if(map)map.setView([p.lat,p.lon],Math.max(map.getZoom(),11))};
   const end=()=>target?.ends?.[+rw.value];
   const onRwy=key('On the runway',{do:()=>{const r=end(),q=ahead(r.lat,r.lon,r.hdg,50);jump({lat:q[0],lon:q[1],alt:target.elev,hdg:r.hdg,spd:0,ground:true,elev:target.elev},`runway ${r.name}`)}});
-  const fin=nm=>key(nm+' miles out, lined up',{do:()=>{const r=end(),q=ahead(r.lat,r.lon,r.hdg,-nm*1852);jump({lat:q[0],lon:q[1],alt:Math.round(target.elev+50+nm*318),hdg:r.hdg,spd:slow(),ground:false,elev:target.elev},`${nm} miles from runway ${r.name}`)}});
+  approach=(r,elev,nm)=>{const q=ahead(r.lat,r.lon,r.hdg,-nm*1852);jump({lat:q[0],lon:q[1],alt:Math.round(elev+50+nm*318),hdg:r.hdg,spd:slow(),ground:false,elev},`${nm} miles from runway ${r.name}`)};
+  const fin=nm=>key(nm+' miles out, lined up',{do:()=>approach(end(),target.elev,nm)});
+  const mk=key('Make a landing challenge here',{do:()=>showChallenge(target.code,target.title,end().name)});
   const over=key('Jump here in the air',{do:()=>{const a=parseFloat(fa.value),h=parseFloat(fh.value),s=parseFloat(fs.value);if(!(a>=-1000&&a<=60000)||!(h>=0&&h<=360)||!(s>=0&&s<=700))return toast('Check the altitude, heading and speed.');jump({lat:target.lat,lon:target.lon,alt:a,hdg:h,spd:s,ground:false,elev:target.elev},target.name)}});
   const f3=fin(3),f10=fin(10);for(const b of [onRwy,f3,f10,over])b.classList.add('jump');
   const bk=key('Go back to where I was',{do:()=>jump(back,'where you were')}),ctr=key('Show my plane',{do:()=>D.lat==null?toast('Waiting for Flight Simulator.'):map&&map.setView([D.lat,D.lon],Math.max(map.getZoom(),10))});bk.hidden=true;
-  go.append(onRwy,f3,f10,over);rowB.append(ctr,bk);
+  go.append(onRwy,f3,f10,over,mk);rowB.append(ctr,bk);
   const pickPlace=t=>{target=t;ph.textContent=t.name;const n=t.ends?.length;pd.textContent=t.elev!=null?`${num(t.elev)} feet above sea level.`:'Heights are above sea level, so go higher near mountains.';
     rw.replaceChildren(...(t.ends||[]).map((r,i)=>{const o=el('option','',`${r.name}${r.len?`, ${num(r.len)} ft`:''}`);o.value=i;return o}));
-    rw.parentElement.hidden=onRwy.hidden=f3.hidden=f10.hidden=!n||P.kind==='balloon';F.hidden=false;over.hidden=false;
+    mk.hidden=!n;rw.parentElement.hidden=onRwy.hidden=f3.hidden=f10.hidden=!n||P.kind==='balloon';F.hidden=false;over.hidden=false;
     fa.value=Math.round(Math.max(t.elev!=null?t.elev+3000:5000,D.ground?0:D.alt||0)/100)*100;fh.value=hdg(D.hdgT??D.hdg??360);fs.value=cruise();
     if(map){pin??=L.marker([0,0],{icon:L.divIcon({className:'',html:'<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39C15 39 2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25z" fill="#ff8a70" stroke="#1d262b" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#1d262b"/></svg>',iconSize:[30,40],iconAnchor:[15,39]})}).addTo(map);pin.setLatLng([t.lat,t.lon])}};
-  const airport=a=>{hits.replaceChildren();find.value='';pickPlace({name:`${a[1]} (${a[0]})`,lat:a[4],lon:a[5],elev:a[6],ends:runwayEnds(a)});map?.setView([a[4],a[5]],13)};
+  const airport=a=>{hits.replaceChildren();find.value='';pickPlace({code:a[0],title:a[1],name:`${a[1]} (${a[0]})`,lat:a[4],lon:a[5],elev:a[6],ends:runwayEnds(a)});map?.setView([a[4],a[5]],13)};
   const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ');
   let st;find.oninput=()=>{clearTimeout(st);st=setTimeout(async()=>{const q=plain(find.value).trim();if(q.length<2)return hits.replaceChildren();
     try{await getAirports()}catch{return}
     const w=q.split(' '),res=[];for(const a of airports){const code=a[0].toLowerCase(),iata=a[9].toLowerCase(),t=a.t??=plain(`${a[1]} ${a[2]} ${code} ${iata}`);const e=code===q||iata===q;if(e||w.every(x=>(' '+t).includes(' '+x)))res.push([e?9:a[7],a])}
     res.sort((x,y)=>y[0]-x[0]);hits.replaceChildren(...(res.length?res.slice(0,8).map(([,a])=>{const b=el('button','k',a[1]);b.type='button';b.append(el('small','',[a[0],a[2],a[3]].filter(Boolean).join(', ')));b.onclick=()=>airport(a);return b}):[el('p','','No airport matches that.')]))},180)};
   const s=tab('Map',oldApp(),find,hits,mapEl,pl,rowB,el('p','','Save your flight before your first jump. One developer reported that moving the plane this way froze Flight Simulator 2024.'));
-  pl.append(ph,pd,F,go);pd.textContent='Tap the map or search for an airport.';for(const e of [F,onRwy,f3,f10,over])e.hidden=true;
+  pl.append(ph,pd,F,go);pd.textContent='Tap the map or search for an airport.';for(const e of [F,onRwy,f3,f10,over,mk])e.hidden=true;
   hooks.push(()=>{for(const e of [find,mapEl,pl,rowB])e.hidden=!newApp()});
   let making;const load=(t,a)=>new Promise((ok,no)=>{const e=el(t);Object.assign(e,a,{onload:ok,onerror:no});document.head.append(e)});
   onShow.Map=async()=>{if(map){map.invalidateSize();return}if(making)return;making=1;
@@ -438,6 +473,67 @@ const oldApp=()=>{const p=el('p','','This needs Sim Remote 1.3.0 or newer on you
     const paint=()=>{if(D.lat==null||tabs.Map.s.hidden)return;if(!me){me=L.marker([D.lat,D.lon],{interactive:false,icon:L.divIcon({className:'me',iconSize:[40,40],iconAnchor:[20,20],html:'<svg viewBox="0 0 40 40"><path d="M20 3c2 0 3 3 3 6v6l14 8v4l-14-4v8l5 4v3l-8-2-8 2v-3l5-4v-8L3 27v-4l14-8V9c0-3 1-6 3-6z" fill="#fff" stroke="#1d262b" stroke-width="1.6"/></svg>'})}).addTo(map);map.setView([D.lat,D.lon],10)}
       me.setLatLng([D.lat,D.lon]);me.getElement().firstChild.style.transform=`rotate(${D.hdgT??D.hdg??0}deg)`};
     watch.push(paint);paint()};
+}
+
+{ // Challenges
+  const now=el('div','card'),wk=el('div','card'),mk=el('div','card'),L=el('div','list'),none=el('p','','Loading…');mk.hidden=true;
+  const text=c=>`${c.plane||'Any plane'}, runway ${c.runway}, starting ${c.nm} miles out`;
+  const start=async c=>{if(!live)return toast('Connect to Flight Simulator first.');if(c.plane&&P.name!==c.plane)return toast(`Load the ${c.plane} in Flight Simulator first.`);
+    try{await getAirports()}catch{return}const a=airports.find(a=>a[0]===c.airport),r=a&&runwayEnds(a).find(r=>r.name===c.runway);if(!r)return toast('That runway isn’t in the airport list.');
+    store.set('ch',{...c,after:lastLanding()});draw();approach(r,a[6],c.nm)};
+  const acts=c=>{const d=el('div','opt2'),b=key('Start',{do:()=>start(c)});b.classList.add('jump');d.append(b,key('See scores',{do:()=>{names[c.id]=c;openBoard(c.id)}}));return d};
+  const fill=(e,head,c,more='')=>{e.replaceChildren(h(head),el('p','',text(c)+more),acts(c))};
+  const draw=()=>{const c=store.get('ch',null);now.hidden=!c;if(c){fill(now,'Your challenge: '+c.title,c,'. Land there, then choose Send to the leaderboard in the Landings tab.');now.lastChild.firstChild.textContent='Start again'}
+    const w=weekly();names[w.id]=w;fill(wk,'This week: '+w.title,w,`. Ends ${new Date(w.ends).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}.`)};
+  const load=async()=>{draw();try{const a=await cloud.challenges();for(const c of a)names[c.id]=c;none.hidden=!!a.length;none.textContent='Nobody has made one yet. Be the first.';
+    L.replaceChildren(...a.map(c=>{const d=el('div','card');fill(d,c.title,c,`. Made by ${c.by}.`);return d}))}catch(e){none.hidden=false;none.textContent=e.message}};
+  showChallenge=(code,title,runway)=>{if(!cloud.me){toast('Sign in or create an account first.');return show('Account')}
+    const F=el('div','fields'),pick=(t,o)=>{const l=el('label','',t),s=el('select');for(const [v,n] of o){const x=el('option','',n);x.value=v;s.append(x)}l.append(s);F.append(l);return s};
+    const pl=pick('Plane',[['','Any plane'],...PROFILES.map(p=>p.name).sort().map(n=>[n,n])]),nm=pick('Start',[[3,'3 miles out'],[10,'10 miles out']]);if(live&&!P.basic)pl.value=P.name;
+    const save=key('Post this challenge',{do:async()=>{save.disabled=true;try{const c=makeChallenge(code,title,runway,+nm.value,pl.value),fresh=await cloud.addChallenge(c);mk.hidden=true;toast(fresh?'Challenge posted.':'That challenge already exists, so you can join it.');await load()}catch(e){toast(e.message)}finally{save.disabled=false}}});save.classList.add('jump');
+    const row=el('div','opt2');row.append(save,key('Cancel',{do:()=>mk.hidden=true}));mk.replaceChildren(h('New challenge'),el('p','',`${title}, runway ${runway}. Everyone will see it with your username.`),F,row);mk.hidden=false;show('Challenges')};
+  tab('Challenges',mk,now,wk,h('Made by pilots'),none,L,el('p','','To make your own, open the Map tab, pick an airport and runway, then choose Make a landing challenge here.'),el('p','','Everyone flies in their own weather. For a fair contest, use Clear Skies.'));
+  tabs.Challenges.b.classList.add('net');onShow.Challenges=load;tabs.Map.b.classList.add('net');
+}
+
+{ // Leaderboard
+  const sel=el('select'),T=el('table'),tb=el('tbody'),msg=el('p');sel.id='board';sel.setAttribute('aria-label','Leaderboard');T.id='lb';T.innerHTML='<thead><tr><th>Rank</th><th>Pilot</th><th>Landing</th><th>Score</th></tr></thead>';T.append(tb);
+  const add=(p,v,t)=>{const o=el('option','',t);o.value=v;p.append(o)},gc=el('optgroup'),gp=el('optgroup');gc.label='Challenges';gp.label='By plane';add(sel,'all','All airplanes');sel.append(gc,gp);
+  PROFILES.map(p=>p.name).sort().forEach(n=>add(gp,'p_'+planeKey(n),n));
+  const nameOf=c=>`${c.id[0]==='w'?'This week: ':''}${c.title} ${c.runway}, ${c.plane||'any plane'}, ${c.nm} miles`;
+  let turn=0;const load=async()=>{const t=++turn;msg.hidden=false;msg.textContent='Loading…';tb.replaceChildren();T.hidden=true;
+    try{const a=await cloud.top(sel.value);if(t!==turn)return;T.hidden=!a.length;msg.hidden=!!a.length;msg.textContent='No scores yet. Land, then send yours from the Landings tab.';
+      tb.replaceChildren(...a.map((e,i)=>{const r=el('tr',e.uid===cloud.me?.uid?'you':''),l=el('td','',e.plane);l.append(el('small','',`${e.place}, ${num(e.rate)} ft/min, ${new Date(e.at).toLocaleDateString()}`));r.append(el('td','',i+1),el('td','',e.name),l,el('td','',e.score.toLocaleString('en-US')));return r}))}
+    catch(e){if(t===turn)msg.textContent=e.message}};
+  const list=()=>{const v=sel.value;gc.replaceChildren();const w=weekly();names[w.id]=w;for(const c of Object.values(names))add(gc,c.id,nameOf(c));sel.value=v;if(sel.selectedIndex<0)sel.value='all'};
+  openBoard=b=>{list();sel.value=b;if(sel.selectedIndex<0)sel.value='all';show('Leaderboard')};
+  sel.onchange=load;const again=key('Refresh',{do:load});again.style.marginTop='14px';
+  tab('Leaderboard',sel,msg,T,again,el('p','','Each pilot’s best landing is shown. Helicopters, air taxis and balloons have their own boards by plane.'));
+  tabs.Leaderboard.b.classList.add('net');onShow.Leaderboard=()=>{list();load();cloud.challenges().then(a=>{for(const c of a)names[c.id]=c;list()}).catch(()=>{})};
+}
+
+{ // Account
+  const f=el('form','sign'),out=el('div'),input=(id,label,type,ac)=>{const l=el('label','',label),i=el('input');i.id=id;i.type=type;i.autocomplete=ac;i.autocapitalize='off';i.spellcheck=false;l.append(i);return[l,i]};
+  const [ul,un]=input('a-n','Username','text','username'),[pl,pw]=input('a-p','Password','password','current-password');un.maxLength=20;
+  const err=el('p','bad'),row=el('div','opt2'),inn=el('button','k jump','Sign in'),up=el('button','k','Create account');err.setAttribute('role','alert');up.type='button';row.append(inn,up);
+  const note=el('p','','No email needed. Everyone can see your username, so don’t use your real name. Save your password: a lost one can’t be reset. Under 13? Ask a parent first.'),priv=el('p'),a=el('a','','What we keep and how to delete it');a.href='privacy.html';a.target='_blank';priv.append(a);
+  f.append(ul,pl,err,row);
+  const go=async make=>{const n=un.value.trim(),p=pw.value;err.textContent=nameProblem(n)||(p.length<8?'Passwords need at least 8 characters.':'');if(err.textContent)return;
+    inn.disabled=up.disabled=true;try{await(make?cloud.signUp(n,p):cloud.signIn(n,p));pw.value='';draw();sharePc();toast(make?'Account created.':'Signed in.')}catch(e){err.textContent=e.message}finally{inn.disabled=up.disabled=false}};
+  f.onsubmit=e=>{e.preventDefault();go(false)};up.onclick=()=>go(true);
+  const who=h(''),so=key('Sign out',{do:()=>{cloud.signOut();draw()}}),del=el('form','sign'),[dl,dp]=input('a-d','Password, to delete your account','password','current-password'),db=el('button','k','Delete my account and scores'),de=el('p','bad');
+  del.append(dl,de,db);del.style.marginTop='28px';del.onsubmit=async e=>{e.preventDefault();de.textContent='';if(!dp.value||!confirm('Delete your account and every score you sent? This can’t be undone.'))return;db.disabled=true;try{await cloud.removeAccount(dp.value);draw();toast('Account deleted.')}catch(x){de.textContent=x.message}finally{db.disabled=false;dp.value=''}};
+  const find=key('Connect to my PC',{do:()=>toMyPc(pcs)}),pcs=el('div');find.classList.add('jump');find.style.margin='0 10px 14px 0';
+  out.append(who,el('p','','Sign in with this account on your PC too. Then your phone can find the PC by itself when both are on the same Wi-Fi.'),find,so,pcs,del);
+  const draw=()=>{const m=cloud.me;f.hidden=note.hidden=!!m;out.hidden=!m;who.textContent=m?'Signed in as '+m.name:'';find.hidden=!hosted||!browsing;$('#goac').textContent=m?'Account':'Sign in'};
+  tab('Account',f,note,out,priv);tabs.Account.b.classList.add('net');onShow.Account=draw;draw();
+}
+async function toMyPc(box){
+  if(!cloud.me){browse('Account');return toast('Sign in with the account you use on your PC.')}
+  try{const p=await cloud.findPc();if(!p?.links.length)return toast('Your PC isn’t linked yet. On the PC, run Sim Remote and sign in once in the Account tab.');
+    if(p.links.length===1)return location.href=p.links[0];
+    box.replaceChildren(el('p','','Your PC has more than one address. If the first doesn’t open, come back and try the next.'),...p.links.map(u=>{const a=el('a','k',new URL(u).host);a.href=u;a.style.cssText='display:flex;align-items:center;justify-content:center;margin-top:8px';return a}))}
+  catch(e){toast(e.message);if(!cloud.me)browse('Account')}
 }
 
 tab('Autopilot',
@@ -527,11 +623,12 @@ when(tabs['Autopilot'].b,()=>!has('x'));when(tabs['Engines & power'].b,()=>D.eng
   const m=location.hostname.match(/^(.+)\.github\.io$/),repo=location.pathname.split('/')[1];
   if(m)$('#dl').href=`https://github.com/${m[1]}/${repo}/releases/latest/download/SimRemote.exe`;
   $('#home').hidden=false;$('#fa').value=store.get('addr','');$('#fp').value=store.get('addrpin','');
-  const openDemo=n=>{demo?.stop();const old=ws;ws=null;old?.close();demo=null;letGo();$('#demop').value=n;$('#home').hidden=true;$('#demobar').hidden=false;demo=startDemo(n,LAMPS,handle);hooks.forEach(f=>f())};
+  const openDemo=n=>{browse('');demo?.stop();const old=ws;ws=null;old?.close();demo=null;letGo();$('#demop').value=n;$('#home').hidden=true;$('#demobar').hidden=false;demo=startDemo(n,LAMPS,handle);hooks.forEach(f=>f())};
   for(const [t,...k] of [['Airliners and transports','airliner'],['Jets','jet'],['Turboprops','turboprop'],['Propeller planes','piston'],['Helicopters','heli'],['Gliders','glider'],['Electric air taxis','evtol'],['Balloon and airship','balloon','airship']]){
     const g=el('optgroup');g.label=t;PROFILES.filter(p=>k.includes(p.kind)).map(p=>p.name).sort().forEach(n=>g.append(el('option','',n)));$('#demop').append(g)}
   $('#try').onclick=()=>{openDemo('Cessna 172 Skyhawk');show('Fly')};$('#demop').onchange=e=>openDemo(e.target.value);
   $('#demox').onclick=()=>{letGo();demo.stop();demo=null;D={};live=false;$('#demobar').hidden=true;$('#home').hidden=false;status({off:true});if(store.get('here',false))connect()};
+  $('#golb').onclick=()=>browse('Leaderboard');$('#goch').onclick=()=>browse('Challenges');$('#goac').onclick=()=>browse('Account');$('#mypc').onclick=()=>toMyPc($('#pcs'));
   $('#here').onclick=()=>{store.set('here',true);$('#hmsg').textContent='Looking for Sim Remote…';tries=0;port=8642;connect()};
   $('#far').onsubmit=e=>{e.preventDefault();const a=$('#fa').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,''),q=$('#fp').value.trim();
     if(!/^[\w.-]+(:\d{1,5})?$/.test(a))return toast('Enter the address shown in the Sim Remote window, such as 192.168.1.20:8642.');

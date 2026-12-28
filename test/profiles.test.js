@@ -59,3 +59,20 @@ test('unknown aircraft get no named profile, then a fitting basic one', () => {
   assert.equal(basicProfile({ engines: 1, engType: 0 }, 'Helicopter').kind, 'heli');
   assert.ok(basicProfile({ engines: 1, engType: 0, apOk: 0, tail: 1 }).f.includes('x'));
 });
+test('weekly challenges name real runways and planes', () => {
+  const { WEEKLY, weekly, meets, nameProblem } = require('../web/online.js');
+  const airports = JSON.parse(require('node:fs').readFileSync(__dirname + '/../web/airports.json'));
+  for (const [code, , runway, , plane] of WEEKLY) {
+    const a = airports.find(a => a[0] === code);
+    assert.ok(a && a[8].some(r => r[0] === runway || r[4] === runway), code + runway);
+    if (plane) assert.ok(PROFILES.some(p => p.name === plane), plane);
+  }
+  const monday = Date.UTC(2026, 11, 28);
+  assert.notEqual(weekly(monday - 1).id, weekly(monday).id);
+  assert.equal(weekly(monday).ends, monday + 7 * 864e5);
+  const c = { airport: 'KJFK', runway: '04L', plane: '', after: '2026-12-28T10:00:00Z' }, r = { name: '04L', airport: ['KJFK'] };
+  assert.ok(meets(c, { time: '2026-12-28T10:05:00Z' }, r, 'X'));
+  assert.ok(!meets(c, { time: '2026-12-28T10:00:00Z' }, r, 'X'));
+  assert.ok(!meets({ ...c, plane: 'Y' }, { time: '2026-12-28T10:05:00Z' }, r, 'X'));
+  assert.ok(nameProblem('ab') && nameProblem('a b c') && !nameProblem('Sky_King7'));
+});

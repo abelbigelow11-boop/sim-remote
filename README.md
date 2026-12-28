@@ -27,6 +27,9 @@ GitHub Pages must publish from **main** and **/ (root)**. If you fork this, chan
 | This plane | Extras that suit the aircraft you're flying |
 | Landings | A score for every touchdown, with the reasons, and your past landings |
 | Map | Jump to any point, onto a runway, or lined up on approach |
+| Challenges | A new landing challenge every week, plus ones pilots make from the Map tab |
+| Leaderboard | Everyone's best landings: all airplanes, by plane and by challenge |
+| Account | Username and password only. Sign in on the PC and the phone, and the phone finds the PC |
 | Autopilot | Modes, heading, altitude, climb rate, speed |
 | Gear & flaps | Gear, flaps, spoilers, parking brake, trim |
 | Engines & power | Throttle per engine, propeller, mixture, start, electrics, ice protection |
@@ -48,6 +51,10 @@ If an aircraft is recognized wrongly, pick its profile at the bottom of **This p
 - If a phone loses its connection, the stick, rudder and brakes are released.
 - Devices other than the PC need the six-digit PIN. Traffic stays on your own network, unencrypted; don't forward the port to the internet.
 - Flight Simulator on Xbox is not supported.
+
+## Accounts and scores
+
+The website keeps accounts, scores and challenges in a Firebase project (`web/online.js`). The key in that file only names the project; `firebase/database.rules.json` decides who can do what, and has to be pasted into **Realtime Database, Rules** in the Firebase console whenever it changes. Scores come from each pilot's own PC, so the rules block impossible ones but can't prove a landing happened. To remove one, delete it under `boards` in the console's **Data** tab.
 
 ## Data
 
