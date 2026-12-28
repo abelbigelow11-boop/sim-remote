@@ -43,7 +43,7 @@ If an aircraft is recognized wrongly, pick its profile at the bottom of **This p
 
 ## Build it yourself
 
-With [Go](https://go.dev) installed, run `./build.sh`. Pushing a tag such as `v1.0.0` makes GitHub build and publish a release.
+With [Go](https://go.dev) installed, run `./build.sh`. To publish a version, create a release on GitHub with a new tag such as `v1.0.1`; the app is built and attached a few minutes later.
 `tools/mocksim` is a stand-in simulator for testing: `go run ./tools/mocksim`, then `go run . -sim 127.0.0.1:5111`.
 
 Not affiliated with Microsoft or Asobo Studio.
