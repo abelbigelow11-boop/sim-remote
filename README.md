@@ -64,7 +64,7 @@ Airports and runways come from the public-domain [OurAirports](https://ourairpor
 
 ## Build it yourself
 
-With [Go](https://go.dev) installed, run `./build.sh`. To publish a version, create a release on GitHub with a new tag such as `v1.0.1`; the app is built and attached a few minutes later.
+With [Go](https://go.dev) installed, run `./build.sh`. It also makes `SimRemote.zip`, with the app, a shortcut to the website and instructions, ready for mod sites. To publish a version, create a release on GitHub with a new tag such as `v1.0.1`; the app is built and attached a few minutes later.
 `tools/mocksim` is a stand-in simulator for testing: `go run ./tools/mocksim`, then `go run . -sim 127.0.0.1:5111`.
 
 Open-source parts and their licenses are listed in `web/licenses.txt`.
