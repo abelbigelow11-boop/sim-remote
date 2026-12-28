@@ -44,8 +44,11 @@ test('landing scores and runway finding', () => {
   const l = { lat, lon, hdg: 180, trk: 180, ias: 130, gs: 130, rate: 120, g: 1.15, pitch: 4, bank: 0, bounces: 0 };
   const f = findRunway(l, airports);
   assert.equal(f.name, '16C'); assert.ok(Math.abs(f.along - 984) < 15 && Math.abs(f.off) < 5);
-  assert.equal(scoreLanding(l, f, 'airliner').score, 100);
-  assert.ok(scoreLanding({ ...l, rate: 900, g: 2.2, bounces: 2 }, f, 'airliner').score < 20);
+  const s = scoreLanding(l, f, 'airliner').score;
+  assert.ok(s > 950000 && s < 1000000, s);
+  assert.ok(scoreLanding({ ...l, rate: 121 }, f, 'airliner').score < s);
+  assert.equal(scoreLanding({ ...l, rate: 0, g: 1 }, null, 'airliner').score, 1000000);
+  assert.ok(scoreLanding({ ...l, rate: 900, g: 2.2, bounces: 2 }, f, 'airliner').score < 200000);
   assert.equal(findRunway({ ...l, lat: 0, lon: -30 }, airports), null);
 });
 test('unknown aircraft get no named profile, then a fitting basic one', () => {

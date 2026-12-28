@@ -114,8 +114,8 @@ select,input.find{width:100%;max-width:480px;min-height:48px;background:var(--ke
 #home label{display:block;font-size:14px;color:var(--soft);margin-top:12px}
 #home input{width:100%;min-height:50px;font-size:20px;background:var(--key);border:1px solid var(--edge);border-radius:7px;color:var(--set);padding:8px 12px}
 #lscore{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:var(--deep);border-radius:12px;padding:18px 20px}
-#lscore>b{font-size:clamp(64px,18vw,104px);line-height:.95;font-weight:600;font-variant-numeric:tabular-nums}
-#lscore h2{font-size:28px;margin:0}#lscore p{margin:4px 0 0}
+#lscore>b{font-size:clamp(46px,14vw,92px);line-height:.95;font-weight:600;font-variant-numeric:tabular-nums}
+#lscore h2{font-size:22px;margin:0}#lscore p{margin:4px 0 0}
 #lost{list-style:none;margin:14px 0 0;padding:0;max-width:520px}#lost li{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid var(--edge);padding:8px 0}
 .good{color:var(--on)}.mid{color:var(--set)}.bad{color:var(--warn)}
 #map{height:clamp(300px,52vh,620px);border-radius:10px;z-index:0;background:var(--deep)}#map a{color:#0b5c80}
@@ -381,19 +381,19 @@ const oldApp=()=>{const p=el('p','','This needs Sim Remote 1.3.0 or newer on you
   const sp=el('div','specs'),lost=el('ul'),none=el('p','','Land the plane and your score appears here. Every landing is measured, from any tab.'),T=el('table'),tb=el('tbody');lost.id='lost';
   T.innerHTML='<thead><tr><th>Landing</th><th>Down at</th><th>Score</th></tr></thead>';T.append(tb);const past=h('Past landings'),avg=el('p');
   let list=[],pick=-1;
-  const plane=l=>findProfile(l.plane)?.name||l.plane||'Aircraft',tone=s=>s>=85?'good':s>=50?'mid':'bad';
+  const plane=l=>findProfile(l.plane)?.name||l.plane||'Aircraft',tone=s=>s>=850000?'good':s>=500000?'mid':'bad',pts=n=>Math.round(n).toLocaleString('en-US');
   const rate=l=>{const r=airports&&findRunway(l,airports);return{l,r,...scoreLanding(l,r,findProfile(l.plane)?.kind||(l.plane===title?P.kind:''))}};
   const draw=()=>{const all=list.map(rate),n=all.length,s=all[pick<0?n-1:pick];
     none.hidden=!!n;for(const e of [box,sp,lost,past,T,avg,clr])e.hidden=!n;if(!n)return;
-    const l=s.l;big.textContent=s.score;big.className=tone(s.score);word.textContent=s.word;
+    const l=s.l;big.textContent=pts(s.score);big.className=tone(s.score);word.textContent=s.word+', out of 1,000,000';
     where.textContent=plane(l)+(s.r?`, ${s.r.airport[1]}, runway ${s.r.name}`:'')+`. ${new Date(l.time).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`;
     sp.replaceChildren(...[[num(l.rate)+' ft/min','Touchdown rate'],[num(l.g,2)+' G','G-force'],[num(l.ias)+' kt','Speed'],[num(l.pitch,1)+'°','Nose up'],[num(Math.abs(l.bank),1)+'°','Bank'],[l.bounces,'Bounces'],...(s.r?[[num(Math.abs(s.r.off))+' ft','Off centerline'],[num(Math.max(0,s.r.along))+' ft','Down the runway']]:[])].map(([v,t])=>{const d=el('div','',t);d.prepend(el('b','',v));return d}));
-    lost.replaceChildren(...(s.lost.length?s.lost.map(([w,p])=>{const li=el('li','',w);li.append(el('span','bad','−'+p));return li}):[el('li','','No points lost')]));
-    avg.textContent=`Best ${Math.max(...all.map(x=>x.score))}, average ${num(all.reduce((a,x)=>a+x.score,0)/n)}, ${n} ${n===1?'landing':'landings'}.`;
-    tb.replaceChildren(...all.map((x,i)=>{const r=el('tr'),c=el('td'),b=el('button','k',plane(x.l));b.type='button';b.style.minHeight='44px';b.append(el('small','',x.r?`${x.r.airport[0]} runway ${x.r.name}`:new Date(x.l.time).toLocaleDateString()));b.onclick=()=>{pick=i;draw();main.scrollTop=0};c.append(b);r.append(c,el('td','',num(x.l.rate)+' ft/min'),el('td',tone(x.score),x.score));return r}).reverse())};
+    lost.replaceChildren(...(s.lost.length?s.lost.map(([w,p])=>{const li=el('li','',w);li.append(el('span','bad','−'+pts(p)));return li}):[el('li','','No points lost')]));
+    avg.textContent=`Best ${pts(Math.max(...all.map(x=>x.score)))}, average ${pts(all.reduce((a,x)=>a+x.score,0)/n)}, ${n} ${n===1?'landing':'landings'}.`;
+    tb.replaceChildren(...all.map((x,i)=>{const r=el('tr'),c=el('td'),b=el('button','k',plane(x.l));b.type='button';b.style.minHeight='44px';b.append(el('small','',x.r?`${x.r.airport[0]} runway ${x.r.name}`:new Date(x.l.time).toLocaleDateString()));b.onclick=()=>{pick=i;draw();main.scrollTop=0};c.append(b);r.append(c,el('td','',num(x.l.rate)+' ft/min'),el('td',tone(x.score),pts(x.score)));return r}).reverse())};
   const clr=key('Clear landings',{do:()=>{if(confirm('Delete all your saved landings?'))raw({t:'clear'})}});clr.style.marginTop='14px';
   var gotLandings=m=>{list=m.list||[];pick=-1;draw();if(!list.length)return;
-    getAirports().catch(()=>{}).then(()=>{draw();if(m.new){const s=rate(list.at(-1));toast(`Landing score ${s.score}. ${s.word}, ${num(s.l.rate)} ft/min.`)}})};
+    getAirports().catch(()=>{}).then(()=>{draw();if(m.new){const s=rate(list.at(-1));toast(`Landing score ${pts(s.score)}. ${s.word}, ${num(s.l.rate)} ft/min.`)}})};
   tab('Landings',oldApp(),none,box,sp,lost,past,avg,T,clr);draw();
 }
 

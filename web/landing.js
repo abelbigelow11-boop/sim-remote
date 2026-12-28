@@ -1,4 +1,4 @@
-// Turns a measured touchdown into a score out of 100, and does the runway maths.
+// Turns a measured touchdown into a score out of a million, and does the runway maths.
 const M_PER_DEG = 111320, rad = Math.PI / 180;
 const angle = (a, b) => ((b - a + 540) % 360) - 180;
 function bearing(la1, lo1, la2, lo2) {
@@ -32,21 +32,27 @@ function findRunway(l, airports) {
   }
   return best;
 }
+// Every measurement counts, however small: up to `mild` percent is lost inside the
+// normal range, then `steep` percent per unit beyond it, never more than `most`.
+const cost = (x, normal, mild, steep, most) => Math.min(most, x <= normal ? mild * x / normal : mild + (x - normal) * steep);
+const MAX_SCORE = 1000000;
 function scoreLanding(l, runway, kind) {
-  const big = kind === 'airliner' || kind === 'jet', soft = big ? 220 : 160, lost = [];
-  const take = (n, why) => { n = Math.round(n); if (n > 0) lost.push([why, n]); };
-  take(Math.min(70, Math.max(0, l.rate - soft) / 7), 'Touched down hard');
-  take(Math.min(15, Math.max(0, l.g - 1.4) * 25), 'High G-force');
+  const big = kind === 'airliner' || kind === 'jet', heli = kind === 'heli', lost = [];
+  const take = (percent, why) => { const n = Math.round(percent / 100 * MAX_SCORE); if (n > 0) lost.push([why, n]); };
+  take(cost(l.rate, big ? 220 : 160, 5, 1 / 7, 70), 'Touchdown rate');
+  take(cost(Math.max(0, l.g - 1), .4, 2, 25, 15), 'G-force');
   take(Math.min(20, l.bounces * 10), l.bounces === 1 ? 'Bounced once' : `Bounced ${l.bounces} times`);
-  take(Math.min(10, Math.max(0, Math.abs(l.bank) - 3) * 1.5), 'Wings not level');
-  if (kind !== 'heli' && l.gs > 20) take(Math.min(10, Math.max(0, Math.abs(angle(l.trk, l.hdg)) - 4) * 1.2), 'Drifting sideways');
+  take(cost(Math.abs(l.bank), 3, 2, 1.5, 10), 'Wings not level');
+  if (!heli && l.gs > 20) take(cost(Math.abs(angle(l.trk, l.hdg)), 4, 2, 1.2, 10), 'Drifting sideways');
   if (runway) {
-    take(Math.min(15, Math.max(0, Math.abs(runway.off) - 12) / 4), 'Off the centerline');
-    if (runway.along < 0) take(10, 'Landed short of the runway');
-    else if (kind !== 'heli') take(Math.min(15, Math.max(0, runway.along - Math.max(1500, Math.min(3000, runway.len / 3))) / 150), 'Landed long');
+    take(cost(Math.abs(runway.off), 12, 2, .25, 15), 'Off the centerline');
+    const ideal = Math.min(1000, runway.len * .2), late = Math.max(1500, Math.min(3000, runway.len / 3));
+    if (runway.along < 0) take(12, 'Landed short of the runway');
+    else if (!heli) take(cost(Math.abs(runway.along - ideal), late - ideal, 2, 1 / 150, 15), runway.along > ideal ? 'Past the ideal touchdown point' : 'Before the ideal touchdown point');
   }
-  const score = Math.max(0, 100 - lost.reduce((s, x) => s + x[1], 0));
-  const word = score >= 95 ? 'Perfect' : score >= 85 ? 'Smooth' : score >= 70 ? 'Good' : score >= 50 ? 'Firm' : score >= 30 ? 'Rough' : 'Ouch';
+  lost.sort((a, b) => b[1] - a[1]);
+  const score = Math.max(0, MAX_SCORE - lost.reduce((s, x) => s + x[1], 0)), p = score / MAX_SCORE * 100;
+  const word = p >= 95 ? 'Perfect' : p >= 85 ? 'Smooth' : p >= 70 ? 'Good' : p >= 50 ? 'Firm' : p >= 30 ? 'Rough' : 'Ouch';
   return { score, word, lost };
 }
 if (typeof module !== 'undefined') module.exports = { angle, bearing, ahead, runwayEnds, findRunway, scoreLanding };
